@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>EcoSortAI — Умная сортировка отходов</title>
+<meta name="description" content="AI-помощник для сортировки мусора в городах Казахстана">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;700;800;900&family=Syne:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
+<style>
+/* ===== VARIABLES ===== */
+:root {
+  /* Dark Theme (Default) */
+  --g: #00E676; --g2: #00C853; --g3: #00843A;
+  --glow: rgba(0,230,118,.2); --glow2: rgba(0,230,118,.06);
+  --bg: #060B07; --bg2: #0A0F0A; --bg3: #0D140E;
+  --card: #0F1810; --card2: #131E14; --card3: #182218;
+  --b: rgba(0,230,118,.09); --b2: rgba(0,230,118,.18); --b3: rgba(0,230,118,.36);
+  --t: #EDF5EE; --t2: #789C7B; --t3: #3A5540;
+  --fd: 'Unbounded', sans-serif; --fb: 'Syne', sans-serif;
+  --r: 12px; --r2: 18px; --r3: 24px;
+  --nav-h: 62px;
+  --map-filter: brightness(.85) saturate(.4) hue-rotate(80deg);
+  --noise-op: 0.4;
+  --nav-bg: rgba(6,11,7,.92);
+}
+
+[data-theme="light"] {
+  /* Light Theme */
+  --g: #00C853; --g2: #00E676; --g3: #00843A;
+  --glow: rgba(0,200,83,.2); --glow2: rgba(0,200,83,.08);
+  --bg: #F4F7F4; --bg2: #EAEEEA; --bg3: #FFFFFF;
+  --card: #FFFFFF; --card2: #FAFCFA; --card3: #F0F4F0;
+  --b: rgba(0,160,64,.15); --b2: rgba(0,160,64,.25); --b3: rgba(0,160,64,.4);
+  --t: #111A12; --t2: #4A634D; --t3: #6B8E6F;
+  --map-filter: none;
+  --noise-op: 0.15;
+  --nav-bg: rgba(255,255,255,.92);
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:var(--g3) var(--bg2)}
+body{background:var(--bg);color:var(--t);font-family:var(--fb);overflow-x:hidden;line-height:1.65;transition:background 0.3s, color 0.3s;}
+body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:9999;opacity:var(--noise-op);transition:opacity 0.3s;}
+::selection{background:var(--g);color:#000}
+a{text-decoration:none;color:inherit}
+img{max-width:100%;display:block}
+button{cursor:pointer;border:none;background:none;font-family:var(--fb)}
+select{font-family:var(--fb)}
+
+/* ===== NAV ===== */
+nav{position:fixed;top:0;left:0;right:0;z-index:1000;height:var(--nav-h);display:flex;align-items:center;justify-content:space-between;padding:0 32px;background:var(--nav-bg);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--b);transition:background 0.3s, border-color 0.3s;}
+.logo{display:flex;align-items:center;gap:11px}
+.logo-svg{flex-shrink:0}
+.logo-txt{font-family:var(--fd);font-size:13px;font-weight:800;letter-spacing:-.02em}
+.logo-txt em{font-style:normal;color:var(--g)}
+.nav-center{display:flex;gap:28px;align-items:center}
+.nav-center a{font-size:13px;color:var(--t2);font-weight:500;transition:color .2s;position:relative}
+.nav-center a::after{content:'';position:absolute;bottom:-4px;left:0;right:0;height:1px;background:var(--g);transform:scaleX(0);transition:transform .2s;transform-origin:left}
+.nav-center a:hover{color:var(--t)}
+.nav-center a:hover::after{transform:scaleX(1)}
+.nav-r{display:flex;align-items:center;gap:10px}
+.theme-btn {font-size: 16px; display: flex; align-items: center; justify-content: center; padding: 6px; border-radius: 8px; border: 1px solid var(--b); background: var(--bg3); transition: all 0.2s;}
+.theme-btn:hover {background: var(--glow2); border-color: var(--g);}
+.lang-sw{display:flex;gap:2px;background:var(--bg3);border-radius:8px;padding:3px;border:1px solid var(--b)}
+.lbtn{border:none;background:transparent;color:var(--t3);font-size:11px;padding:3px 9px;border-radius:6px;cursor:pointer;font-family:var(--fb);font-weight:600;transition:all .15s;letter-spacing:.05em}
+.lbtn.on{background:var(--g);color:#000}
+.ham{display:none;flex-direction:column;gap:5px;padding:8px;border-radius:8px;border:1px solid var(--b);background:var(--bg3)}
+.ham span{display:block;width:18px;height:2px;background:var(--t2);border-radius:2px;transition:all .3s}
+.ham.open span:nth-child(1){transform:rotate(45deg) translate(5px,5px)}
+.ham.open span:nth-child(2){opacity:0;transform:translateX(-6px)}
+.ham.open span:nth-child(3){transform:rotate(-45deg) translate(5px,-5px)}
+
+/* MOBILE MENU */
+.mob-menu{display:none;position:fixed;inset:0;z-index:999;background:var(--nav-bg);backdrop-filter:blur(30px);flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:var(--nav-h) 24px 24px}
+.mob-menu.open{display:flex}
+.mob-link{font-family:var(--fd);font-size:20px;font-weight:700;color:var(--t2);padding:14px 28px;border-radius:12px;transition:all .2s;width:100%;text-align:center;border:1px solid transparent}
+.mob-link:hover{color:var(--g);border-color:var(--b2);background:var(--glow2)}
+.mob-lang{display:flex;gap:6px;margin-top:20px}
+.mob-lbtn{font-family:var(--fd);font-size:13px;padding:8px 22px;border-radius:10px;background:var(--bg3);border:1px solid var(--b);color:var(--t3);font-weight:600;transition:all .2s}
+.mob-lbtn.on{background:var(--g);color:#000;border-color:var(--g)}
+
+/* ===== HERO ===== */
+.hero{min-height:100vh;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;padding:calc(var(--nav-h) + 60px) 32px 80px;text-align:center}
+.hero-bg{position:absolute;inset:0;pointer-events:none}
+.hg1{position:absolute;width:700px;height:700px;background:radial-gradient(circle,rgba(0,230,118,.06) 0%,transparent 65%);top:50%;left:50%;transform:translate(-50%,-50%);animation:pulse 6s ease-in-out infinite}
+.hg2{position:absolute;width:400px;height:400px;background:radial-gradient(circle,rgba(0,200,83,.1) 0%,transparent 60%);top:30%;left:20%;animation:drift 12s ease-in-out infinite}
+.hg3{position:absolute;width:300px;height:300px;background:radial-gradient(circle,rgba(0,160,64,.07) 0%,transparent 60%);bottom:25%;right:15%;animation:drift 10s ease-in-out infinite reverse}
+@keyframes pulse{0%,100%{transform:translate(-50%,-50%) scale(1);opacity:.7}50%{transform:translate(-50%,-50%) scale(1.12);opacity:1}}
+@keyframes drift{0%,100%{transform:translate(0,0)}50%{transform:translate(20px,-30px)}}
+.h-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(0,230,118,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,230,118,.03) 1px,transparent 1px);background-size:60px 60px;mask-image:radial-gradient(ellipse 75% 75% at 50% 50%,black,transparent)}
+.h-ring{position:absolute;width:600px;height:600px;border-radius:50%;border:1px solid rgba(0,230,118,.05);top:50%;left:50%;transform:translate(-50%,-50%);animation:spin 40s linear infinite}
+.h-ring2{position:absolute;width:850px;height:850px;border-radius:50%;border:1px dashed rgba(0,230,118,.03);top:50%;left:50%;transform:translate(-50%,-50%);animation:spin 65s linear reverse infinite}
+@keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+.h-particles{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.particle{position:absolute;border-radius:50%;background:var(--g);animation:float linear infinite}
+@keyframes float{0%{transform:translateY(110vh);opacity:0}10%{opacity:.7}85%{opacity:.15}100%{transform:translateY(-80px);opacity:0}}
+.hero-cnt{position:relative;z-index:2;max-width:820px}
+.h-badge{display:inline-flex;align-items:center;gap:8px;background:rgba(0,230,118,.07);border:1px solid var(--b2);border-radius:100px;padding:6px 18px;margin-bottom:32px;font-size:11px;color:var(--g);font-weight:600;letter-spacing:.12em;text-transform:uppercase}
+.badge-dot{width:5px;height:5px;background:var(--g);border-radius:50%;box-shadow:0 0 6px var(--g);animation:blink 1.5s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+.hero-cnt h1{font-family:var(--fd);font-size:clamp(34px,6.5vw,76px);font-weight:900;line-height:.92;letter-spacing:-.04em;margin-bottom:10px}
+.hero-cnt h1 em{font-style:normal;color:var(--g)}
+.hero-sub{font-size:clamp(15px,1.8vw,18px);color:var(--t2);max-width:480px;margin:22px auto 44px;font-weight:400;line-height:1.8}
+.hero-btns{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+.btn-primary{display:inline-flex;align-items:center;gap:10px;background:var(--g);color:#000;padding:14px 28px;border-radius:12px;font-size:14px;font-weight:700;transition:all .25s;font-family:var(--fb);letter-spacing:.01em}
+.btn-primary:hover{background:#1FFFAA;transform:translateY(-2px);box-shadow:0 16px 48px rgba(0,230,118,.3)}
+.btn-secondary{display:inline-flex;align-items:center;gap:8px;background:transparent;color:var(--t2);padding:14px 24px;border-radius:12px;font-size:14px;font-weight:500;border:1px solid var(--b2);transition:all .25s;font-family:var(--fb)}
+.btn-secondary:hover{color:var(--t);border-color:var(--g);background:var(--glow2)}
+.arrow{transition:transform .2s}
+.btn-primary:hover .arrow{transform:translateX(4px)}
+
+/* ===== SHARED ===== */
+section{padding:88px 32px; transition:background 0.3s;}
+.cnt{max-width:1140px;margin:0 auto}
+.s-tag{font-size:10px;font-weight:700;letter-spacing:.16em;color:var(--g);text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.s-tag::before{content:'';width:20px;height:1px;background:var(--g)}
+.s-title{font-family:var(--fd);font-size:clamp(24px,4vw,42px);font-weight:800;letter-spacing:-.04em;line-height:1.05;margin-bottom:12px}
+.s-sub{font-size:16px;color:var(--t2);max-width:500px;line-height:1.8;font-weight:400}
+.fade{opacity:0;transform:translateY(24px);transition:opacity .6s ease,transform .6s ease}
+.fade.in{opacity:1;transform:none}
+
+/* ===== HOW ===== */
+.how-sec{background:var(--bg2)}
+.how-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:52px}
+.how-card{background:var(--card);border:1px solid var(--b);border-radius:var(--r3);padding:28px 24px;position:relative;overflow:hidden;transition:all .35s}
+.how-card:hover{border-color:var(--b2);transform:translateY(-6px);box-shadow:0 20px 40px rgba(0,0,0,.15),0 0 30px rgba(0,230,118,.05)}
+.how-n{font-family:var(--fd);font-size:72px;font-weight:900;color:rgba(0,230,118,.06);position:absolute;top:-8px;right:8px;line-height:1;pointer-events:none;letter-spacing:-.05em}
+.how-icon{width:48px;height:48px;border-radius:12px;background:rgba(0,230,118,.07);border:1px solid var(--b2);display:flex;align-items:center;justify-content:center;font-size:21px;margin-bottom:18px;position:relative;z-index:1}
+.how-card h3{font-family:var(--fd);font-size:16px;font-weight:700;letter-spacing:-.02em;margin-bottom:9px;position:relative;z-index:1}
+.how-card p{font-size:13px;color:var(--t2);line-height:1.75;position:relative;z-index:1}
+
+/* ===== SCANNER ===== */
+.scan-sec{background:var(--bg)}
+.scan-layout{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:52px;align-items:start}
+.scan-box{background:var(--card);border:1px solid var(--b);border-radius:var(--r3);padding:24px;display:flex;flex-direction:column;gap:12px; transition:all 0.3s;}
+.scan-tabs{display:flex;gap:4px;background:var(--bg3);border-radius:10px;padding:3px;border:1px solid var(--b)}
+.stab{flex:1;padding:9px;border-radius:8px;font-size:12px;font-weight:600;color:var(--t3);cursor:pointer;transition:all .2s;text-align:center;font-family:var(--fb)}
+.stab.on{background:var(--g);color:#000}
+/* camera tab */
+.cam-tab{display:flex;flex-direction:column;gap:10px}
+.cam-preview-wrap{position:relative;border-radius:14px;overflow:hidden;background:#000;min-height:220px;display:flex;align-items:center;justify-content:center}
+#cam-video{width:100%;height:100%;max-height:350px;object-fit:cover;display:block}
+.cam-frame{position:absolute;inset:20px;border:2px solid rgba(0,230,118,.6);border-radius:10px;pointer-events:none}
+.cam-frame::before,.cam-frame::after{content:'';position:absolute;width:20px;height:20px;border-color:var(--g);border-style:solid}
+.cam-frame::before{top:-2px;left:-2px;border-width:3px 0 0 3px;border-radius:4px 0 0 0}
+.cam-frame::after{bottom:-2px;right:-2px;border-width:0 3px 3px 0;border-radius:0 0 4px 0}
+.cam-scanline{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent 0%,var(--g) 50%,transparent 100%);animation:cscan 2s ease-in-out infinite;top:20px}
+@keyframes cscan{0%{top:20px;opacity:1}100%{top:calc(100% - 20px);opacity:0}}
+.cam-btn{background:var(--g);color:#000;padding:11px;border-radius:10px;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .2s;font-family:var(--fb)}
+.cam-btn:hover{background:#1FFFAA;transform:translateY(-1px)}
+.cam-btn.danger{background:rgba(244,67,54,.15);color:#f44336;border:1px solid rgba(244,67,54,.3)}
+.cam-btn.danger:hover{background:rgba(244,67,54,.25)}
+.cam-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:44px 24px;color:var(--t3);text-align:center;min-height:220px}
+.cam-placeholder-icon{font-size:40px;opacity:.3}
+.cam-placeholder p{font-size:13px;line-height:1.6}
+/* upload tab */
+.scan-upload{border:2px dashed var(--b2);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:pointer;transition:all .3s;padding:40px 24px;background:var(--glow2);min-height:220px}
+.scan-upload:hover,.scan-upload.drag{border-color:var(--g);background:rgba(0,230,118,.05)}
+.scan-upload input{display:none}
+.up-icon{width:58px;height:58px;border-radius:50%;background:rgba(0,230,118,.1);border:1px solid var(--b2);display:flex;align-items:center;justify-content:center;font-size:24px}
+.up-text{font-size:14px;font-weight:600;color:var(--t);text-align:center}
+.up-text span{color:var(--g)}
+.up-note{font-size:11px;color:var(--t3);text-align:center;line-height:1.6}
+/* preview */
+.scan-prev{display:none;flex-direction:column;gap:10px}
+.scan-prev.show{display:flex}
+.prev-wrap{position:relative;border-radius:12px;overflow:hidden}
+.prev-img{width:100%;height:190px;object-fit:cover;display:block}
+.scan-line{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--g),transparent);top:0;animation:sl 1.8s ease-in-out infinite}
+@keyframes sl{0%{top:0;opacity:1}100%{top:100%;opacity:0}}
+.prog-wrap{height:3px;background:var(--b);border-radius:2px;overflow:hidden}
+.prog-bar{height:100%;background:var(--g);border-radius:2px;width:0%;transition:width .05s linear}
+.scan-status{font-size:11px;color:var(--t3);text-align:center;min-height:16px}
+.reset-btn{background:transparent;border:1px solid var(--b);color:var(--t2);padding:7px 14px;border-radius:8px;font-size:12px;font-weight:500;align-self:flex-start;transition:all .2s;font-family:var(--fb)}
+.reset-btn:hover{border-color:var(--g);color:var(--t)}
+
+/* result panel */
+.res-panel{background:var(--card2);border:1px solid var(--b);border-radius:var(--r3);padding:24px;min-height:380px;display:flex;flex-direction:column;justify-content:center;transition:all .4s}
+.res-panel.active{border-color:var(--b2)}
+.res-empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:32px;text-align:center}
+.res-empty-icon{font-size:48px;opacity:.15}
+.res-empty p{font-size:14px;color:var(--t3);max-width:220px;line-height:1.65}
+.ai-load{display:flex;flex-direction:column;align-items:center;gap:16px;padding:48px;text-align:center}
+.dots{display:flex;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--g);animation:db .9s ease-in-out infinite}
+.dot:nth-child(2){animation-delay:.18s}.dot:nth-child(3){animation-delay:.36s}
+@keyframes db{0%,100%{transform:translateY(0);opacity:.3}50%{transform:translateY(-9px);opacity:1}}
+.ai-load-txt{font-size:13px;color:var(--t2);font-weight:500}
+.res-hdr{display:flex;align-items:flex-start;gap:14px;margin-bottom:16px}
+.res-emoji{font-size:44px;line-height:1}
+.res-name{font-family:var(--fd);font-size:22px;font-weight:900;letter-spacing:-.03em;line-height:1}
+.res-sub{font-size:11px;color:var(--t2);margin-top:5px}
+.conf-wrap{margin-bottom:14px}
+.conf-lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--t2);margin-bottom:5px}
+.conf-track{height:5px;background:var(--b);border-radius:3px;overflow:hidden}
+.conf-fill{height:100%;border-radius:3px;transition:width 1s cubic-bezier(.16,1,.3,1)}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:14px}
+.chip{background:var(--card3);border-radius:9px;padding:10px 12px;border:1px solid var(--b)}
+.chip-l{font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.09em;margin-bottom:3px;font-weight:600}
+.chip-v{font-size:12px;color:var(--t);font-weight:600}
+.chip-v.ok{color:var(--g)}
+.pts-earn{display:flex;align-items:center;gap:12px;padding:12px 14px;background:rgba(0,230,118,.07);border:1px solid var(--b2);border-radius:11px;margin-bottom:12px;animation:popIn .4s cubic-bezier(.34,1.56,.64,1)}
+@keyframes popIn{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+.pts-big{font-family:var(--fd);font-size:28px;font-weight:900;color:var(--g);line-height:1}
+.pts-inf{flex:1}
+.pts-lbl{font-size:13px;color:var(--t);font-weight:600}
+.pts-tot{font-size:11px;color:var(--t2);margin-top:2px}
+.tip-box{background:var(--bg3);border-radius:9px;padding:11px 13px;border-left:3px solid var(--g);font-size:12px;color:var(--t2);line-height:1.7;margin-top:8px}
+.ai-note{font-size:10px;color:var(--t3);text-align:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--b)}
+.warn-note{color:#ffa726}
+
+/* floating pts */
+.pw{position:fixed;bottom:22px;right:22px;z-index:900;background:var(--card2);border:1px solid var(--b2);border-radius:16px;padding:14px 18px;min-width:160px;box-shadow:0 10px 30px rgba(0,0,0,.15);transition:transform .2s,box-shadow .3s;cursor:default}
+.pw:hover{transform:translateY(-3px)}
+.pw-lbl{font-size:9px;color:var(--t3);letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px}
+.pw-num{font-family:var(--fd);font-size:24px;font-weight:900;color:var(--g);line-height:1;margin-bottom:5px}
+.pw-num span{font-size:11px;color:var(--t2);font-weight:400;font-family:var(--fb)}
+.pw-lvl{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--t2);margin-bottom:6px}
+.pw-bar{height:3px;background:var(--b);border-radius:2px;overflow:hidden}
+.pw-bar-f{height:100%;background:var(--g);border-radius:2px;transition:width .8s ease}
+.pw-scans{font-size:10px;color:var(--t3);margin-top:4px}
+.pw-flash{animation:pf .5s ease}
+@keyframes pf{50%{box-shadow:0 16px 48px rgba(0,0,0,.3),0 0 24px var(--glow);border-color:var(--b3)}}
+
+/* ===== MAP ===== */
+.map-sec{background:var(--bg2)}
+.map-layout{display:grid;grid-template-columns:240px 1fr;gap:16px;margin-top:52px;align-items:start}
+.map-side{display:flex;flex-direction:column;gap:12px}
+.map-card{background:var(--card);border:1px solid var(--b);border-radius:var(--r2);padding:15px}
+.map-card h4{font-family:var(--fd);font-size:12px;font-weight:700;letter-spacing:-.01em;margin-bottom:10px}
+.csel{width:100%;background:var(--bg3);border:1px solid var(--b);border-radius:8px;padding:8px 10px;color:var(--t);font-family:var(--fb);font-size:12px;cursor:pointer;outline:none;appearance:none;transition:border-color .2s}
+.csel:focus{border-color:var(--g)}
+.tf-list{display:flex;flex-direction:column;gap:4px}
+.tf{display:flex;align-items:center;gap:7px;padding:7px 9px;background:var(--bg3);border-radius:7px;cursor:pointer;border:1px solid transparent;transition:all .2s;font-size:11px;color:var(--t2);user-select:none}
+.tf.on,.tf:hover{border-color:var(--b2);color:var(--t);background:rgba(0,230,118,.05)}
+.tf-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.tf-cnt{font-size:10px;color:var(--t3);margin-left:auto;font-weight:600}
+#rmap{height:440px;border-radius:var(--r2);border:1px solid var(--b);overflow:hidden; z-index:1;}
+.leaflet-container{background:var(--card2) !important;font-family:var(--fb) !important}
+.leaflet-popup-content-wrapper{background:var(--card2) !important;border:1px solid rgba(0,230,118,.2) !important;border-radius:10px !important;box-shadow:0 8px 32px rgba(0,0,0,.15) !important;padding:0 !important; color:var(--t) !important;}
+.leaflet-popup-content{margin:0 !important;padding:0 !important}
+.leaflet-popup-tip{background:var(--card2) !important}
+.leaflet-popup-close-button{color:var(--t3) !important;top:8px !important;right:10px !important}
+.leaflet-control-zoom a{background:var(--card2) !important;color:var(--t) !important;border-color:var(--b) !important}
+.leaflet-control-zoom a:hover{background:var(--card3) !important;color:var(--g) !important}
+.leaflet-tile{filter:var(--map-filter); transition: filter 0.3s;}
+.map-note{font-size:11px;color:var(--t3);line-height:1.6;padding:0 2px}
+.map-stats{display:flex;gap:8px;margin-top:6px}
+.mstat{flex:1;background:var(--bg3);border-radius:8px;padding:8px 10px;border:1px solid var(--b);text-align:center}
+.mstat-n{font-family:var(--fd);font-size:18px;font-weight:800;color:var(--g);line-height:1}
+.mstat-l{font-size:10px;color:var(--t3);margin-top:2px}
+
+/* ===== GUIDE ===== */
+.guide-sec{background:var(--bg)}
+.guide-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:52px}
+.guide-card{background:var(--card);border:1px solid var(--b);border-radius:var(--r3);overflow:hidden;transition:all .3s;cursor:pointer}
+.guide-card:hover{border-color:var(--b2);transform:translateY(-4px);box-shadow:0 12px 25px rgba(0,0,0,.1)}
+.guide-head{padding:22px 22px 16px;display:flex;align-items:center;gap:14px}
+.guide-emoji{font-size:34px;line-height:1}
+.guide-name{font-family:var(--fd);font-size:16px;font-weight:800;letter-spacing:-.02em}
+.guide-bin{font-size:11px;color:var(--t2);margin-top:3px}
+.guide-body{padding:0 22px 22px;display:none}
+.guide-body.open{display:block;animation:slideDown .25s ease}
+@keyframes slideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.guide-divider{height:1px;background:var(--b);margin-bottom:14px}
+.guide-list-title{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-bottom:7px}
+.guide-list-title.ok{color:var(--g)}
+.guide-list-title.no{color:#f44336}
+.guide-list{list-style:none;margin-bottom:14px}
+.guide-list li{font-size:12px;color:var(--t2);padding:3px 0;padding-left:16px;position:relative;line-height:1.5}
+.guide-list li::before{content:'';position:absolute;left:0;top:8px;width:6px;height:6px;border-radius:50%}
+.guide-list.ok li::before{background:rgba(0,230,118,.5)}
+.guide-list.no li::before{background:rgba(244,67,54,.5)}
+.guide-tip{background:var(--bg3);border-radius:8px;padding:10px 12px;border-left:3px solid var(--g);font-size:12px;color:var(--t2);line-height:1.7}
+.guide-toggle{display:flex;align-items:center;justify-content:space-between;padding:0 22px 16px;font-size:11px;color:var(--t3);font-weight:600;cursor:pointer;transition:color .2s}
+.guide-toggle:hover{color:var(--g)}
+.guide-toggle-arrow{transition:transform .25s;font-size:10px}
+.guide-toggle-arrow.open{transform:rotate(180deg)}
+.guide-pts{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--g);font-weight:700;background:rgba(0,230,118,.07);padding:3px 10px;border-radius:20px;border:1px solid var(--b2)}
+
+/* ===== CONTACT ===== */
+.contact-sec{background:var(--bg2)}
+.contact-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:52px}
+.contact-left{display:flex;flex-direction:column;gap:16px}
+.contact-card{background:var(--card);border:1px solid var(--b);border-radius:var(--r2);padding:22px}
+.contact-card h3{font-family:var(--fd);font-size:16px;font-weight:700;letter-spacing:-.02em;margin-bottom:8px}
+.contact-card p{font-size:13px;color:var(--t2);line-height:1.75}
+.contact-email{display:flex;align-items:center;gap:10px;background:rgba(0,230,118,.07);border:1px solid var(--b2);border-radius:10px;padding:12px 16px;margin-top:10px;transition:all .2s}
+.contact-email:hover{border-color:var(--g);background:rgba(0,230,118,.1)}
+.contact-email span{font-family:var(--fd);font-size:13px;color:var(--g);font-weight:600}
+.cta-blk{background:linear-gradient(135deg,rgba(0,230,118,.08),rgba(0,200,83,.03));border:1px solid var(--b2);border-radius:var(--r3);padding:40px;text-align:center}
+.cta-blk h3{font-family:var(--fd);font-size:clamp(22px,3.5vw,36px);font-weight:900;letter-spacing:-.04em;margin-bottom:10px}
+.cta-blk p{font-size:15px;color:var(--t2);margin-bottom:26px;line-height:1.75}
+.ab-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ab-card{background:var(--card);border:1px solid var(--b);border-radius:var(--r2);padding:20px;transition:all .3s}
+.ab-card:hover{border-color:var(--b2);transform:translateY(-3px)}
+.ab-icon{font-size:22px;margin-bottom:10px;display:block}
+.ab-card h3{font-family:var(--fd);font-size:13px;font-weight:700;letter-spacing:-.01em;margin-bottom:6px}
+.ab-card p{font-size:12px;color:var(--t2);line-height:1.7}
+
+/* ===== FOOTER ===== */
+footer{background:var(--bg3);border-top:1px solid var(--b);padding:24px 32px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;transition:background 0.3s;}
+.ft-left{display:flex;align-items:center;gap:10px}
+.ft-txt{font-size:11px;color:var(--t3)}
+.ft-links{display:flex;gap:18px;flex-wrap:wrap}
+.ft-links a{font-size:11px;color:var(--t3);transition:color .2s}
+.ft-links a:hover{color:var(--g)}
+
+/* ===== TOAST ===== */
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--card2);border:1px solid var(--b2);border-radius:10px;padding:10px 20px;font-size:13px;font-weight:500;z-index:2000;opacity:0;transition:all .3s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:900px){
+  .how-grid,.guide-grid{grid-template-columns:repeat(2,1fr)}
+  .contact-grid{grid-template-columns:1fr}
+  .ab-grid{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:768px){
+  nav{padding:0 16px}
+  .nav-center,.nav-r .lang-sw{display:none}
+  .ham{display:flex}
+  section{padding:60px 18px}
+  .scan-layout,.map-layout{grid-template-columns:1fr}
+  .how-grid,.guide-grid,.ab-grid{grid-template-columns:1fr}
+  .chips{grid-template-columns:1fr 1fr}
+  #rmap{height:300px}
+  .pw{bottom:14px;right:14px;padding:10px 13px}
+  .pw-num{font-size:20px}
+  .hero-cnt h1{font-size:36px}
+  .contact-grid{grid-template-columns:1fr}
+  .hero-btns{flex-direction:column}
+  .btn-primary,.btn-secondary{width:100%;justify-content:center}
+  footer{flex-direction:column;align-items:flex-start;padding:20px 18px}
+  .map-stats{flex-direction:row}
+  #cam-video { height: 60vw; max-height: 300px; }
+}
+@media(max-width:480px){
+  .how-grid,.guide-grid{grid-template-columns:1fr}
+  .ab-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="logo" href="#home">
+    <svg class="logo-svg" width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M18 3C18 3 32 9 32 21C32 28.7 25.7 33 18 33C10.3 33 4 28.7 4 21C4 9 18 3 18 3Z" fill="rgba(0,230,118,0.12)" stroke="#00E676" stroke-width="1.5" stroke-linejoin="round"/>
+      <line x1="9" y1="16" x2="27" y2="16" stroke="#00E676" stroke-width="0.9" opacity="0.5"/>
+      <line x1="9" y1="20" x2="27" y2="20" stroke="#00E676" stroke-width="0.9" opacity="0.75"/>
+      <line x1="9" y1="24" x2="27" y2="24" stroke="#00E676" stroke-width="0.9" opacity="0.45"/>
+      <circle cx="18" cy="20" r="3.5" stroke="#00E676" stroke-width="1.5" fill="rgba(0,230,118,0.2)"/>
+      <circle cx="18" cy="20" r="1.5" fill="#00E676"/>
+    </svg>
+    <div class="logo-txt">Eco<em>Sort</em>AI</div>
+  </a>
+  <div class="nav-center">
+    <a href="#scanner" data-i="nav-scan">Сканер</a>
+    <a href="#map" data-i="nav-map">Карта</a>
+    <a href="#guide" data-i="nav-guide">Гид</a>
+    <a href="#contact" data-i="nav-contact">Контакты</a>
+  </div>
+  <div class="nav-r">
+    <button class="theme-btn" id="theme-toggle" onclick="toggleTheme()" aria-label="Toggle Theme">☀️</button>
+    <div class="lang-sw">
+      <button class="lbtn on" onclick="setLang('ru')">RU</button>
+      <button class="lbtn" onclick="setLang('en')">EN</button>
+      <button class="lbtn" onclick="setLang('kz')">KZ</button>
+    </div>
+  </div>
+  <button class="ham" id="ham" onclick="toggleMobileMenu()" aria-label="Menu">
+    <span></span><span></span><span></span>
+  </button>
+</nav>
+
+<div class="mob-menu" id="mob-menu">
+  <a class="mob-link" href="#scanner" onclick="toggleMobileMenu()" data-i="nav-scan">Сканер</a>
+  <a class="mob-link" href="#map" onclick="toggleMobileMenu()" data-i="nav-map">Карта</a>
+  <a class="mob-link" href="#guide" onclick="toggleMobileMenu()" data-i="nav-guide">Гид</a>
+  <a class="mob-link" href="#contact" onclick="toggleMobileMenu()" data-i="nav-contact">Контакты</a>
+  <div class="mob-lang" style="margin-top:10px;">
+    <button class="mob-lbtn" id="mob-theme" onclick="toggleTheme()">Тема: 🌙</button>
+  </div>
+  <div class="mob-lang">
+    <button class="mob-lbtn on" onclick="setLang('ru');toggleMobileMenu()">RU</button>
+    <button class="mob-lbtn" onclick="setLang('en');toggleMobileMenu()">EN</button>
+    <button class="mob-lbtn" onclick="setLang('kz');toggleMobileMenu()">KZ</button>
+  </div>
+</div>
+
+<section class="hero" id="home">
+  <div class="hero-bg">
+    <div class="hg1"></div><div class="hg2"></div><div class="hg3"></div>
+    <div class="h-grid"></div>
+    <div class="h-ring"></div><div class="h-ring2"></div>
+    <div class="h-particles" id="particles"></div>
+  </div>
+  <div class="hero-cnt">
+    <div class="h-badge"><div class="badge-dot"></div><span id="h-badge-txt">Казахстан · Бета</span></div>
+    <h1 id="h-t1">Сортируй мусор<br><em id="h-t2">за секунды</em></h1>
+    <p class="hero-sub" id="h-sub">Сфотографируй отход — ИИ определит тип, покажет ближайший пункт сдачи и даст инструкцию по переработке.</p>
+    <div class="hero-btns">
+      <button class="btn-primary" onclick="scrollTo('#scanner')" id="h-btn1">Открыть сканер <span class="arrow">→</span></button>
+      <button class="btn-secondary" onclick="scrollTo('#guide')" id="h-btn2">Гид по сортировке</button>
+    </div>
+  </div>
+</section>
+
+<section class="how-sec" id="how">
+  <div class="cnt">
+    <div class="s-tag" id="tag-how">Процесс</div>
+    <h2 class="s-title" id="tit-how">Три шага к чистому городу</h2>
+    <div class="how-grid">
+      <div class="how-card fade">
+        <div class="how-n">1</div>
+        <div class="how-icon">📷</div>
+        <h3 id="h1t">Сфотографируй</h3>
+        <p id="h1p">Используй камеру телефона или загрузи фото из галереи. Изображение анализируется ИИ-моделью Claude.</p>
+      </div>
+      <div class="how-card fade">
+        <div class="how-n">2</div>
+        <div class="how-icon">🔬</div>
+        <h3 id="h2t">ИИ определяет тип</h3>
+        <p id="h2p">Claude Vision классифицирует: пластик, стекло, бумага, металл, органика или электроника — с уровнем уверенности.</p>
+      </div>
+      <div class="how-card fade">
+        <div class="how-n">3</div>
+        <div class="how-icon">♻️</div>
+        <h3 id="h3t">Результат + инструкция</h3>
+        <p id="h3p">Получи точную инструкцию: в какой контейнер, как подготовить, где ближайший пункт приёма.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="scan-sec" id="scanner">
+  <div class="cnt">
+    <div class="s-tag" id="tag-sc">ИИ-сканер</div>
+    <h2 class="s-title" id="tit-sc">Определи тип отхода</h2>
+    <p class="s-sub" id="sub-sc">Claude AI проанализирует материал и даст точные инструкции по переработке.</p>
+    <div class="scan-layout">
+      <div class="scan-box fade">
+        <div class="scan-tabs">
+          <div class="stab on" id="tab-cam" onclick="switchTab('cam')">📷 Камера</div>
+          <div class="stab" id="tab-upl" onclick="switchTab('upl')">📁 Файл</div>
+        </div>
+        <div class="cam-tab" id="cam-section">
+          <div class="cam-preview-wrap" id="cam-wrap">
+            <div class="cam-placeholder" id="cam-placeholder">
+              <div class="cam-placeholder-icon">📷</div>
+              <p id="cam-ph-txt">Нажми «Включить камеру» для съёмки в реальном времени</p>
+            </div>
+            <video id="cam-video" autoplay playsinline style="display:none;"></video>
+            <div class="cam-frame" id="cam-frame" style="display:none"></div>
+            <div class="cam-scanline" id="cam-scanline" style="display:none"></div>
+          </div>
+          <button class="cam-btn" id="cam-toggle-btn" onclick="toggleCamera()">
+            <span id="cam-btn-icon">📷</span> <span id="cam-btn-txt">Включить камеру</span>
+          </button>
+          <button class="cam-btn" id="cam-capture-btn" onclick="captureFromCamera()" style="display:none;background:var(--g);color:#000">
+            ⚡ <span id="cam-capture-txt">Сфотографировать</span>
+          </button>
+        </div>
+        <div style="display:none" id="upl-section">
+          <label class="scan-upload" id="upload-area" for="finp">
+            <input type="file" id="finp" accept="image/*" onchange="handleUpload(event)">
+            <div class="up-icon">📤</div>
+            <div class="up-text"><span id="ups-g">Нажми или перетащи фото</span></div>
+            <p class="up-note" id="upn">JPG, PNG, WebP до 10 МБ · Анализ выполняет Claude AI</p>
+          </label>
+        </div>
+        <div class="scan-prev" id="prev-area">
+          <div class="prev-wrap">
+            <img id="prev-img" class="prev-img" src="" alt="Preview">
+            <div class="scan-line" id="sline" style="display:none"></div>
+          </div>
+          <div class="prog-wrap"><div class="prog-bar" id="prog"></div></div>
+          <p class="scan-status" id="stxt"></p>
+          <button class="reset-btn" onclick="resetScan()" id="rbtn">← Другое фото</button>
+        </div>
+      </div>
+      <div class="res-panel fade" id="rp">
+        <div class="res-empty" id="rempty">
+          <div class="res-empty-icon">🔍</div>
+          <p id="re-txt">Загрузи фото, чтобы ИИ определил тип отхода</p>
+        </div>
+        <div class="ai-load" id="ai-load" style="display:none">
+          <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+          <p class="ai-load-txt" id="ailt">Claude AI анализирует фото...</p>
+        </div>
+        <div id="rcontent" style="display:none"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="map-sec" id="map">
+  <div class="cnt">
+    <div class="s-tag" id="tag-rm">Пункты приёма</div>
+    <h2 class="s-title" id="tit-rm">Где сдать мусор</h2>
+    <p class="s-sub" id="sub-rm">Пункты раздельного сбора в городах Казахстана. Фильтруй по типу отхода.</p>
+    <div class="map-layout">
+      <div class="map-side">
+        <div class="map-card">
+          <h4 id="rm-city-lbl">Город</h4>
+          <select class="csel" id="csel" onchange="changeCity(this.value)">
+            <option value="almaty">Алматы</option>
+            <option value="astana">Астана</option>
+            <option value="shymkent">Шымкент</option>
+            <option value="karaganda">Қарағанды</option>
+            <option value="aktobe">Ақтөбе</option>
+            <option value="pavlodar">Павлодар</option>
+          </select>
+        </div>
+        <div class="map-card">
+          <h4 id="rm-type-lbl">Тип отхода</h4>
+          <div class="tf-list" id="tf-list"></div>
+        </div>
+        <div class="map-stats" id="map-stats">
+          <div class="mstat"><div class="mstat-n" id="ms-pts">12</div><div class="mstat-l" id="ms-pts-lbl">Пунктов</div></div>
+          <div class="mstat"><div class="mstat-n" id="ms-vis">12</div><div class="mstat-l" id="ms-vis-lbl">Видимо</div></div>
+        </div>
+        <p class="map-note" id="rm-note">Расположение пунктов приёма основано на реальной инфраструктуре. Уточняйте часы работы перед визитом.</p>
+      </div>
+      <div id="rmap"></div>
+    </div>
+  </div>
+</section>
+
+<section class="guide-sec" id="guide">
+  <div class="cnt">
+    <div class="s-tag" id="tag-gd">Справочник</div>
+    <h2 class="s-title" id="tit-gd">Гид по сортировке</h2>
+    <p class="s-sub" id="sub-gd">Полная информация по каждому типу отхода. Нажми на карточку для подробностей.</p>
+    <div class="guide-grid" id="guide-grid"></div>
+  </div>
+</section>
+
+<section class="contact-sec" id="contact">
+  <div class="cnt">
+    <div class="s-tag" id="tag-ct">Контакты</div>
+    <h2 class="s-title" id="tit-ct">О проекте</h2>
+    <div class="contact-grid">
+      <div class="contact-left">
+        <div class="contact-card">
+          <h3 id="ct-h1">Связаться с нами</h3>
+          <p id="ct-p1">Нашли ошибку? Хотите добавить пункт приёма? Есть предложение? — Пишите нам!</p>
+          <a class="contact-email" href="mailto:EcosortAIKz@gmail.com">
+            <span>✉</span>
+            <span>EcosortAIKz@gmail.com</span>
+          </a>
+        </div>
+        <div class="contact-card">
+          <h3 id="ct-h2">Технологии</h3>
+          <p id="ct-p2">Классификация отходов выполняется моделью Claude (Anthropic). Карта построена на Leaflet + OpenStreetMap. Данные о пунктах приёма собраны вручную на основе открытых источников.</p>
+        </div>
+      </div>
+      <div>
+        <div class="ab-grid" style="margin-bottom:16px">
+          <div class="ab-card fade">
+            <span class="ab-icon">♻️</span>
+            <h3 id="ab1t">Раздельный сбор работает</h3>
+            <p id="ab1p">По данным ЮНЕП, раздельный сбор снижает объём отходов на полигонах до 70%.</p>
+          </div>
+          <div class="ab-card fade">
+            <span class="ab-icon">🤖</span>
+            <h3 id="ab2t">Прозрачный ИИ</h3>
+            <p id="ab2p">Модель показывает уровень уверенности и объяснение. Неопределённые случаи отмечаются явно.</p>
+          </div>
+          <div class="ab-card fade">
+            <span class="ab-icon">🇰🇿</span>
+            <h3 id="ab3t">Для нашего города</h3>
+            <p id="ab3p">Создан для городов Казахстана с учётом местной инфраструктуры переработки.</p>
+          </div>
+        </div>
+        <div class="cta-blk fade">
+          <h3 id="ctat">Попробуй прямо сейчас</h3>
+          <p id="ctas">Загрузи первое фото — это займёт 10 секунд. Каждое сканирование считается.</p>
+          <button class="btn-primary" onclick="scrollTo('#scanner')" id="ctabtn" style="margin:0 auto">Открыть сканер <span class="arrow">→</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="ft-left">
+    <svg width="24" height="24" viewBox="0 0 36 36" fill="none">
+      <path d="M18 3C18 3 32 9 32 21C32 28.7 25.7 33 18 33C10.3 33 4 28.7 4 21C4 9 18 3 18 3Z" fill="rgba(0,230,118,0.15)" stroke="#00E676" stroke-width="1.5"/>
+      <circle cx="18" cy="20" r="3" fill="#00E676" opacity=".8"/>
+    </svg>
+    <span class="ft-txt" id="ft-txt">© 2025 EcoSortAI · Казахстан</span>
+  </div>
+  <div class="ft-links">
+    <a href="#scanner" id="ft-l1">Сканер</a>
+    <a href="#map" id="ft-l2">Карта</a>
+    <a href="#guide" id="ft-l3">Гид</a>
+    <a href="mailto:EcosortAIKz@gmail.com">EcosortAIKz@gmail.com</a>
+  </div>
+</footer>
+
+<div class="pw" id="pw">
+  <div class="pw-lbl" id="pw-lbl">МОИ БАЛЛЫ</div>
+  <div class="pw-num"><span id="pw-n">0</span> <span>pts</span></div>
+  <div class="pw-lvl"><span id="pw-li">🌱</span> <span id="pw-ln">Начинающий</span></div>
+  <div class="pw-bar"><div class="pw-bar-f" id="pw-bf" style="width:0%"></div></div>
+  <div class="pw-scans" id="pw-sc">0 сканирований</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ⚠️ ВАЖНО: ВСТАВЬТЕ СЮДА ВАШ API КЛЮЧ CLAUDE ДЛЯ ТОГО, ЧТОБЫ СКАНЕР РАБОТАЛ
+const ANTHROPIC_API_KEY = ''; 
+
+// ========== THEME TOGGLE ==========
+let isLight = localStorage.getItem('ecosort_theme') === 'light';
+if(isLight) document.documentElement.setAttribute('data-theme', 'light');
+
+function toggleTheme() {
+  isLight = !isLight;
+  if(isLight) {
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('ecosort_theme', 'light');
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+    localStorage.setItem('ecosort_theme', 'dark');
+  }
+  updateThemeUI();
+}
+
+function updateThemeUI() {
+  const btn = document.getElementById('theme-toggle');
+  const mobBtn = document.getElementById('mob-theme');
+  btn.textContent = isLight ? '🌙' : '☀️';
+  if(mobBtn) mobBtn.textContent = `Тема: ${isLight ? '🌙' : '☀️'}`;
+}
+
+// ========== I18N ==========
+const TR={
+  ru:{
+    'nav-scan':'Сканер','nav-map':'Карта','nav-guide':'Гид','nav-contact':'Контакты',
+    'h-badge-txt':'Казахстан · Бета','h-t1':'Сортируй мусор','h-t2':'за секунды',
+    'h-sub':'Сфотографируй отход — ИИ определит тип, покажет ближайший пункт сдачи и даст инструкцию по переработке.',
+    'h-btn1':'Открыть сканер','h-btn2':'Гид по сортировке',
+    'tag-how':'Процесс','tit-how':'Три шага к чистому городу',
+    'h1t':'Сфотографируй','h1p':'Используй камеру телефона или загрузи фото из галереи. Изображение анализируется ИИ-моделью Claude.',
+    'h2t':'ИИ определяет тип','h2p':'Claude Vision классифицирует: пластик, стекло, бумага, металл, органика или электроника — с уровнем уверенности.',
+    'h3t':'Результат + инструкция','h3p':'Получи точную инструкцию: в какой контейнер, как подготовить, где ближайший пункт приёма.',
+    'tag-sc':'ИИ-сканер','tit-sc':'Определи тип отхода','sub-sc':'Claude AI проанализирует материал и даст точные инструкции по переработке.',
+    'cam-ph-txt':"Нажми «Включить камеру» для съёмки в реальном времени",
+    'cam-btn-txt':'Включить камеру', 'cam-btn-txt-stop': 'Выключить камеру', 'cam-capture-txt':'Сфотографировать',
+    'ups-g':'Нажми или перетащи фото','upn':'JPG, PNG, WebP до 10 МБ · Анализ выполняет Claude AI',
+    're-txt':'Загрузи фото, чтобы ИИ определил тип отхода','rbtn':'← Другое фото','ailt':'Claude AI анализирует фото...',
+    'tag-rm':'Пункты приёма','tit-rm':'Где сдать мусор','sub-rm':'Пункты раздельного сбора в городах Казахстана. Фильтруй по типу отхода.',
+    'rm-city-lbl':'Город','rm-type-lbl':'Тип отхода','rm-note':'Расположение пунктов приёма основано на реальной инфраструктуре. Уточняйте часы работы перед визитом.',
+    'ms-pts-lbl':'Пунктов','ms-vis-lbl':'Видимо',
+    'tag-gd':'Справочник','tit-gd':'Гид по сортировке','sub-gd':'Полная информация по каждому типу отхода. Нажми на карточку для подробностей.',
+    'tag-ct':'Контакты','tit-ct':'О проекте',
+    'ct-h1':'Связаться с нами','ct-p1':'Нашли ошибку? Хотите добавить пункт приёма? Есть предложение? — Пишите нам!',
+    'ct-h2':'Технологии','ct-p2':'Классификация отходов выполняется моделью Claude (Anthropic). Карта построена на Leaflet + OpenStreetMap. Данные о пунктах приёма собраны вручную на основе открытых источников.',
+    'ab1t':'Раздельный сбор работает','ab1p':'По данным ЮНЕП, раздельный сбор снижает объём отходов на полигонах до 70%.',
+    'ab2t':'Прозрачный ИИ','ab2p':'Модель показывает уровень уверенности и объяснение. Неопределённые случаи отмечаются явно.',
+    'ab3t':'Для нашего города','ab3p':'Создан для городов Казахстана с учётом местной инфраструктуры переработки.',
+    'ctat':'Попробуй прямо сейчас','ctas':'Загрузи первое фото — это займёт 10 секунд. Каждое сканирование считается.','ctabtn':'Открыть сканер',
+    'pw-lbl':'МОИ БАЛЛЫ','scansuf':'сканирований','ft-txt':'© 2025 EcoSortAI · Казахстан',
+    'ft-l1':'Сканер','ft-l2':'Карта','ft-l3':'Гид',
+    'res-by':'Определено Claude AI','res-conf':'уверенность','res-bin':'Контейнер','res-rec':'Переработка',
+    'res-pts-e':'Начислено','res-pts-t':'Итого','res-pts-lbl':'Эко-баллы начислены!','res-pts-tot':'Итого:',
+    'res-yes':'Да','res-no':'Нет','res-done':'Анализ завершён','res-demo':'Демо-режим',
+    'err-cam':'Камера недоступна. Проверьте разрешения в браузере.','err-api':'Ошибка API. Показан демо-результат.',
+    'err-key':'Добавьте API ключ Claude в код (переменная ANTHROPIC_API_KEY)',
+    'guide-accept':'Что принимается','guide-reject':'Что не принимается','guide-tip':'Подготовка','guide-pts-earn':'баллов за сканирование',
+    'guide-more':'Подробнее ▾','guide-less':'Свернуть ▴'
+  },
+  en:{
+    'nav-scan':'Scanner','nav-map':'Map','nav-guide':'Guide','nav-contact':'Contact',
+    'h-badge-txt':'Kazakhstan · Beta','h-t1':'Sort waste','h-t2':'in seconds',
+    'h-sub':"Upload a photo — AI identifies the type, shows the nearest drop-off, and gives recycling instructions.",
+    'h-btn1':'Open Scanner','h-btn2':'Sorting Guide',
+    'tag-how':'Process','tit-how':'Three steps to a cleaner city',
+    'h1t':'Take a photo','h1p':"Use your phone camera or upload from gallery. The image is analysed by Claude AI.",
+    'h2t':'AI identifies type','h2p':'Claude Vision classifies: plastic, glass, paper, metal, organic or e-waste — with a confidence score.',
+    'h3t':'Result + instructions','h3p':'Get exact instructions: which bin, how to prepare, where the nearest drop-off is.',
+    'tag-sc':'AI Scanner','tit-sc':'Identify your waste','sub-sc':'Claude AI analyses the material and gives precise recycling instructions.',
+    'cam-ph-txt':"Tap 'Enable Camera' to scan in real time",
+    'cam-btn-txt':'Enable Camera', 'cam-btn-txt-stop': 'Stop Camera', 'cam-capture-txt':'Take Photo',
+    'ups-g':'Click or drag a photo','upn':'JPG, PNG, WebP up to 10 MB · Analysed by Claude AI',
+    're-txt':'Upload a photo for AI to identify the waste type','rbtn':'← Try another','ailt':'Claude AI is analysing...',
+    'tag-rm':'Drop-off Points','tit-rm':'Where to recycle','sub-rm':'Separate collection points in Kazakhstan cities. Filter by waste type.',
+    'rm-city-lbl':'City','rm-type-lbl':'Waste type','rm-note':'Locations based on real infrastructure. Verify opening hours before visiting.',
+    'ms-pts-lbl':'Points','ms-vis-lbl':'Visible',
+    'tag-gd':'Reference','tit-gd':'Sorting Guide','sub-gd':'Complete information for each waste type. Tap a card for details.',
+    'tag-ct':'Contact','tit-ct':'About',
+    'ct-h1':'Get in touch','ct-p1':'Found an error? Want to add a recycling point? Have a suggestion? — Write to us!',
+    'ct-h2':'Technology','ct-p2':'Waste classification by Claude (Anthropic). Map powered by Leaflet + OpenStreetMap. Drop-off data collected from open sources.',
+    'ab1t':'Sorting really works','ab1p':'UNEP reports separate collection reduces landfill waste by up to 70%.',
+    'ab2t':'Transparent AI','ab2p':'The model shows confidence score and explanation. Uncertain cases are clearly flagged.',
+    'ab3t':'Built for our city','ab3p':'Designed for Kazakhstan cities with local recycling infrastructure in mind.',
+    'ctat':'Try it now','ctas':'Upload your first photo — takes 10 seconds. Every scan counts.','ctabtn':'Open Scanner',
+    'pw-lbl':'MY POINTS','scansuf':'scans','ft-txt':'© 2025 EcoSortAI · Kazakhstan',
+    'ft-l1':'Scanner','ft-l2':'Map','ft-l3':'Guide',
+    'res-by':'Identified by Claude AI','res-conf':'confidence','res-bin':'Bin','res-rec':'Recyclable',
+    'res-pts-e':'Points earned','res-pts-t':'Total','res-pts-lbl':'Eco-points earned!','res-pts-tot':'Total:',
+    'res-yes':'Yes','res-no':'No','res-done':'Analysis complete','res-demo':'Demo mode',
+    'err-cam':'Camera unavailable. Check browser permissions.','err-api':'API error. Showing demo result.',
+    'err-key':'Add Claude API Key in code (ANTHROPIC_API_KEY variable)',
+    'guide-accept':'Accepted','guide-reject':'Not accepted','guide-tip':'Preparation','guide-pts-earn':'points per scan',
+    'guide-more':'Details ▾','guide-less':'Collapse ▴'
+  },
+  kz:{
+    'nav-scan':'Сканер','nav-map':'Карта','nav-guide':'Нұсқаулық','nav-contact':'Байланыс',
+    'h-badge-txt':'Қазақстан · Бета','h-t1':'Қалдықтарды сұрыпта','h-t2':'секундтарда',
+    'h-sub':'Фото жүктеңіз — ЖИ түрін анықтайды, жақын нүктені көрсетеді және қайта өңдеу нұсқауын береді.',
+    'h-btn1':'Сканерді ашу','h-btn2':'Сұрыптау нұсқаулығы',
+    'tag-how':'Процесс','tit-how':'Таза қалаға үш қадам',
+    'h1t':'Фотосурет түсіру','h1p':'Телефон камерасын пайдаланыңыз немесе галереядан жүктеңіз. Claude AI суретті талдайды.',
+    'h2t':'ЖИ түрін анықтайды','h2p':'Claude Vision жіктейді: пластик, шыны, қағаз, металл, органика немесе электроника — сенімділік деңгейімен.',
+    'h3t':'Нәтиже + нұсқаулық','h3p':'Нақты нұсқаулық алыңыз: қай контейнерге, қалай дайындауға, жақын нүкте қайда.',
+    'tag-sc':'ЖИ-сканер','tit-sc':'Қалдық түрін анықтау','sub-sc':'Claude AI материалды талдайды және нақты нұсқаулар береді.',
+    'cam-ph-txt':"Нақты уақытта сканерлеу үшін «Камераны қосу» түймесін басыңыз",
+    'cam-btn-txt':'Камераны қосу', 'cam-btn-txt-stop': 'Камераны өшіру', 'cam-capture-txt':'Фото түсіру',
+    'ups-g':'Фотоны басыңыз немесе сүйреңіз','upn':'JPG, PNG, WebP 10 МБ дейін · Claude AI талдайды',
+    're-txt':'ЖИ анықтауы үшін фото жүктеңіз','rbtn':'← Басқа фото','ailt':'Claude AI фотоны талдайды...',
+    'tag-rm':'Қабылдау нүктелері','tit-rm':'Қалдықты қайда тапсыруға болады','sub-rm':'Қазақстан қалаларындағы бөлек жинау нүктелері. Қалдық түрі бойынша сүзіңіз.',
+    'rm-city-lbl':'Қала','rm-type-lbl':'Қалдық түрі','rm-note':'Нүктелер нақты инфрақұрылым негізінде. Барар алдында жұмыс уақытын тексеріңіз.',
+    'ms-pts-lbl':'Нүктелер','ms-vis-lbl':'Көрінеді',
+    'tag-gd':'Анықтамалық','tit-gd':'Сұрыптау нұсқаулығы','sub-gd':'Әр қалдық түрі туралы толық ақпарат. Толығырақ білу үшін картаны басыңыз.',
+    'tag-ct':'Байланыс','tit-ct':'Жоба туралы',
+    'ct-h1':'Бізбен байланысыңыз','ct-p1':'Қате таптыңыз ба? Қабылдау нүктесін қосқыңыз келе ме? Ұсыныс бар ма? — Бізге жазыңыз!',
+    'ct-h2':'Технологиялар','ct-p2':'Қалдықтарды жіктеу Claude (Anthropic) моделімен жүргізіледі. Карта Leaflet + OpenStreetMap негізінде. Деректер ашық дереккөздерден жиналды.',
+    'ab1t':'Сұрыптау жұмыс істейді','ab1p':'ЮНЕП деректері бойынша бөлек жинау полигондардағы қалдық мөлшерін 70%-ға дейін азайтады.',
+    'ab2t':'Мөлдір ЖИ','ab2p':'Модель сенімділік деңгейі мен түсіндірме береді. Белгісіз жағдайлар нақты белгіленеді.',
+    'ab3t':'Біздің қала үшін','ab3p':'Жергілікті қайта өңдеу инфрақұрылымын ескере отырып Қазақстан қалалары үшін жасалды.',
+    'ctat':'Қазір байқап көр','ctas':'Бірінші фотоны жүктеңіз — 10 секунд. Әр сканерлеу маңызды.','ctabtn':'Сканерді ашу',
+    'pw-lbl':'МЕНІҢ ҰПАЙЛАРЫМ','scansuf':'сканерлеу','ft-txt':'© 2025 EcoSortAI · Қазақстан',
+    'ft-l1':'Сканер','ft-l2':'Карта','ft-l3':'Нұсқаулық',
+    'res-by':'Claude AI анықтады','res-conf':'сенімділік','res-bin':'Контейнер','res-rec':'Қайта өңдеу',
+    'res-pts-e':'Есептелді','res-pts-t':'Барлығы','res-pts-lbl':'Эко-ұпайлар есептелді!','res-pts-tot':'Барлығы:',
+    'res-yes':'Иә','res-no':'Жоқ','res-done':'Талдау аяқталды','res-demo':'Демо-режим',
+    'err-cam':'Камера қолжетімсіз. Браузер рұқсаттарын тексеріңіз.','err-api':'API қатесі. Демо нәтиже көрсетілуде.',
+    'err-key':'Кодқа Claude API кілтін қосыңыз (ANTHROPIC_API_KEY)',
+    'guide-accept':'Не қабылданады','guide-reject':'Не қабылданбайды','guide-tip':'Дайындық','guide-pts-earn':'сканерлеу үшін ұпай',
+    'guide-more':'Толығырақ ▾','guide-less':'Жабу ▴'
+  }
+};
+
+let lang='ru';
+
+function t(k){return TR[lang][k]||TR.ru[k]||k}
+
+function setLang(l){
+  lang=l;
+  document.querySelectorAll('.lbtn').forEach(b=>b.classList.toggle('on',b.textContent===l.toUpperCase()));
+  document.querySelectorAll('.mob-lbtn:not(#mob-theme)').forEach(b=>b.classList.toggle('on',b.textContent===l.toUpperCase()));
+  document.documentElement.lang=l;
+  applyTranslations();
+  renderGuide();
+  renderTypeFilters();
+}
+
+function applyTranslations(){
+  Object.keys(TR[lang]).forEach(k=>{
+    const el=document.getElementById(k);
+    if(el){
+      if(k==='h-btn1'||k==='h-btn2'||k==='ctabtn'){
+        const arrow=el.querySelector('.arrow');
+        el.childNodes.forEach(n=>{if(n.nodeType===3)n.textContent=t(k)+' '});
+      } else {
+        el.textContent=t(k);
+      }
+    }
+  });
+  document.querySelectorAll('[data-i]').forEach(el=>{el.textContent=t(el.dataset.i)});
+  updatePW();
+}
+
+// ========== MOBILE MENU ==========
+function toggleMobileMenu(){
+  const m=document.getElementById('mob-menu');
+  const h=document.getElementById('ham');
+  const open=m.classList.toggle('open');
+  h.classList.toggle('open',open);
+  document.body.style.overflow=open?'hidden':'';
+}
+
+// ========== PARTICLES ==========
+(()=>{
+  const c=document.getElementById('particles');
+  for(let i=0;i<20;i++){
+    const p=document.createElement('div');
+    p.className='particle';
+    const s=1.5+Math.random()*3;
+    p.style.cssText=`left:${Math.random()*100}%;width:${s}px;height:${s}px;animation-duration:${8+Math.random()*12}s;animation-delay:${Math.random()*10}s;opacity:${0.15+Math.random()*0.4}`;
+    c.appendChild(p);
+  }
+})();
+
+// ========== SCROLL TO ==========
+function scrollTo(sel){
+  const el=document.querySelector(sel);
+  if(el) {
+    el.scrollIntoView({behavior:'smooth',block:'start'});
+    if(document.getElementById('mob-menu').classList.contains('open')) {
+      toggleMobileMenu();
+    }
+  }
+}
+
+// ========== FADE OBSERVER ==========
+const fadeObs=new IntersectionObserver(entries=>entries.forEach(e=>{
+  if(e.isIntersecting)e.target.classList.add('in');
+}),{threshold:.08});
+document.querySelectorAll('.fade').forEach(el=>fadeObs.observe(el));
+
+// ========== TOAST ==========
+let toastTimer=null;
+function showToast(msg,dur=3000){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),dur);
+}
+
+// ========== USER STATE ==========
+let userPts=0,userScans=0;
+const LEVELS=[
+  {name:'Начинающий',nameEn:'Beginner',nameKz:'Бастаушы',icon:'🌱',min:0,max:50,color:'#4caf50'},
+  {name:'Эко-новичок',nameEn:'Eco Starter',nameKz:'Эко-бастаушы',icon:'♻️',min:50,max:150,color:'#2196f3'},
+  {name:'Сортировщик',nameEn:'Sorter',nameKz:'Сұрыптаушы',icon:'🔄',min:150,max:350,color:'#9c27b0'},
+  {name:'Зелёный герой',nameEn:'Green Hero',nameKz:'Жасыл батыр',icon:'🌍',min:350,max:700,color:'#ff9800'},
+  {name:'Эко-чемпион',nameEn:'Eco Champion',nameKz:'Эко-чемпион',icon:'⭐',min:700,max:99999,color:'#FFD700'},
+];
+function getCurrentLevel(){return LEVELS.find(l=>userPts>=l.min&&userPts<l.max)||LEVELS[LEVELS.length-1];}
+function getLevelName(l){return lang==='en'?l.nameEn:lang==='kz'?l.nameKz:l.name;}
+
+function updatePW(){
+  const l=getCurrentLevel();
+  document.getElementById('pw-n').textContent=userPts;
+  document.getElementById('pw-li').textContent=l.icon;
+  document.getElementById('pw-ln').textContent=getLevelName(l);
+  document.getElementById('pw-lbl').textContent=t('pw-lbl');
+  const pct=l.max===99999?99:Math.round((userPts-l.min)/(l.max-l.min)*100);
+  document.getElementById('pw-bf').style.width=pct+'%';
+  document.getElementById('pw-sc').textContent=userScans+' '+t('scansuf');
+}
+
+function addPoints(pts){
+  userPts+=pts;userScans++;
+  updatePW();
+  const pw=document.getElementById('pw');
+  pw.classList.remove('pw-flash');
+  setTimeout(()=>pw.classList.add('pw-flash'),10);
+  showToast('+'+pts+' pts 🌱');
+}
+
+// ========== WASTE DATABASE ==========
+const WASTE_DB={
+  plastic:{
+    name:{ru:'Пластик',en:'Plastic',kz:'Пластик'},
+    icon:'🧴',color:'#42A5F5',pts:12,recyclable:true,
+    bin:{ru:'Синий или жёлтый контейнер',en:'Blue or yellow bin',kz:'Көк немесе сары контейнер'},
+    accept:{ru:['ПЭТ-бутылки (маркировка №1)','Контейнеры HDPE (№2)','Полипропилен PP (№5)','Канистры, флаконы от шампуня','Пластиковые ведёрки'],en:['PET bottles (mark #1)','HDPE containers (#2)','Polypropylene PP (#5)','Canisters, shampoo bottles','Plastic buckets'],kz:['ПЭТ-бутылкалар (№1 таңба)','HDPE контейнерлер (№2)','Полипропилен PP (№5)','Канистрлар, шампунь флакондары','Пластик шелектер']},
+    reject:{ru:['Плёнка и пакеты (PP4, LDPE)','Полистирол (#6) — пенопласт','Загрязнённый пластик','ПВХ-труб и кабели (№3)'],en:['Film and bags (PP4, LDPE)','Polystyrene (#6) — foam','Contaminated plastic','PVC pipes & cables (#3)'],kz:['Пленка мен пакеттер (PP4, LDPE)','Полистирол (#6) — көбік','Ластанған пластик','ПВХ-құбырлар және кабельдер (№3)']},
+    tip:{ru:'Ополосните и высушите ёмкость. Снимите крышку (сдаётся отдельно в металл). Сомните бутылку для экономии места. Удалите этикетки если возможно.',en:'Rinse and dry the container. Remove cap (goes in metal). Crush bottle to save space. Remove labels if possible.',kz:'Ыдысты шайып кептіріңіз. Қақпақты алыңыз (металлға). Орын үнемдеу үшін бутылканы басыңыз. Мүмкіндігінше жапсырмаларды алыңыз.'}
+  },
+  glass:{
+    name:{ru:'Стекло',en:'Glass',kz:'Шыны'},
+    icon:'🍾',color:'#66BB6A',pts:16,recyclable:true,
+    bin:{ru:'Зелёный контейнер или стеклоприёмник',en:'Green bin or glass drop-off',kz:'Жасыл контейнер немесе шыны қабылдағыш'},
+    accept:{ru:['Стеклянные бутылки (прозрачные, зелёные, коричневые)','Стеклянные банки и ёмкости','Стекло от посуды без покрытий'],en:['Glass bottles (clear, green, brown)','Glass jars and containers','Plain glassware without coatings'],kz:['Шыны бутылкалар (мөлдір, жасыл, қоңыр)','Шыны банкалар мен ыдыстар','Жалаң шыны ыдыстар']},
+    reject:{ru:['Зеркала и оконное стекло','Жаростойкое стекло (Pyrex)','Керамика и фарфор','Лампочки и экраны','Хрусталь с добавками'],en:['Mirrors and window glass','Heat-resistant glass (Pyrex)','Ceramics and porcelain','Bulbs and screens','Lead crystal'],kz:['Айналар мен терезе шынысы','Жылуға төзімді шыны (Pyrex)','Керамика және фарфор','Шамдар мен экрандар','Хрусталь']},
+    tip:{ru:'Промойте банки и бутылки. Снимите металлические крышки. Разбитое стекло упакуйте в несколько слоёв газеты и подпишите «Осторожно, стекло!».',en:'Rinse jars and bottles. Remove metal lids. Wrap broken glass in several layers of newspaper and label "Caution: glass".',kz:'Банкалар мен бутылкаларды жуыңыз. Металл қақпақтарды алыңыз. Сынған шыны бірнеше қабат газетке орап, «Абай, шыны!» деп белгілеңіз.'}
+  },
+  paper:{
+    name:{ru:'Бумага / Картон',en:'Paper / Cardboard',kz:'Қағаз / Картон'},
+    icon:'📦',color:'#FFA726',pts:8,recyclable:true,
+    bin:{ru:'Синий контейнер для макулатуры',en:'Blue recycling bin',kz:'Макулатураға арналған көк контейнер'},
+    accept:{ru:['Картонные коробки (сложенные)','Газеты и журналы','Офисная бумага','Бумажные пакеты','Яичные лотки из картона'],en:['Cardboard boxes (flattened)','Newspapers and magazines','Office paper','Paper bags','Cardboard egg cartons'],kz:['Картон қораптар (жайылған)','Газеттер мен журналдар','Кеңсе қағазы','Қағаз пакеттер','Картон жұмыртқа науалары']},
+    reject:{ru:['Промасленная или пропитанная бумага','Ламинированный и вощёный картон','Термочеки (кассовые чеки)','Бумажные стаканчики с покрытием','Салфетки и бумажные полотенца'],en:['Greasy or soaked paper','Laminated or waxed cardboard','Thermal receipts','Coated paper cups','Napkins and paper towels'],kz:['Майланған немесе сіңірілген қағаз','Ламинатталған және балауызданған картон','Термочектер (кассалық чектер)','Жабынды қағаз стақандар','Майлықтар мен қағаз сүлгілер']},
+    tip:{ru:'Сложите коробки. Удалите скотч и скобки. Не смешивайте с мокрой или загрязнённой бумагой. Макулатуру сдают также в школах и магазинах.',en:'Flatten boxes. Remove tape and staples. Do not mix with wet or dirty paper. Paper is also collected at schools and shops.',kz:'Қораптарды жайыңыз. Скотч пен скрепкаларды алыңыз. Дымқыл немесе ластанған қағазбен араластырмаңыз. Макулатураны мектептер мен дүкендерде де қабылдайды.'}
+  },
+  metal:{
+    name:{ru:'Металл',en:'Metal',kz:'Металл'},
+    icon:'🥫',color:'#BDBDBD',pts:14,recyclable:true,
+    bin:{ru:'Серый контейнер или металлоприёмник',en:'Grey bin or scrap metal drop-off',kz:'Сұр контейнер немесе металл қабылдағыш'},
+    accept:{ru:['Алюминиевые банки (напитки)','Консервные банки (жесть)','Алюминиевая фольга (чистая)','Металлические крышки от бутылок','Небольшие металлические предметы'],en:['Aluminium cans (beverages)','Tin cans (food)','Aluminium foil (clean)','Metal bottle caps','Small metal items'],kz:['Алюминий банкалар (сусындар)','Консерв банкалары (жесть)','Алюминий фольга (таза)','Металл бутылка қақпақтары','Кішкентай металл заттар']},
+    reject:{ru:['Банки из-под краски или химии','Аэрозольные баллончики с остатками','Острые металлические предметы без упаковки','Кастрюли и сковороды (в специальные пункты)'],en:['Paint or chemical cans','Aerosols with remaining content','Sharp metal without wrapping','Pots and pans (to special points)'],kz:['Бояу немесе химия банкалары','Қалдықтары бар аэрозольдар','Орамасыз өткір металл заттар','Кастрюлялар мен табалар (арнайы нүктелерге)']},
+    tip:{ru:'Промойте банки от пищи. Сомните алюминиевые банки. Опасные аэрозоли сдавайте в специальные пункты. Металлолом сдаётся в пункты металлоприёма.',en:'Rinse food cans. Crush aluminium cans. Take hazardous aerosols to special points. Scrap metal goes to metal recycling centres.',kz:'Тамақ банкаларын жуыңыз. Алюминий банкаларды басыңыз. Қауіпті аэрозольдарды арнайы нүктелерге апарыңыз. Металл сынықтарын металл қабылдау нүктелеріне тапсырыңыз.'}
+  },
+  organic:{
+    name:{ru:'Органика',en:'Organic / Food',kz:'Органика'},
+    icon:'🍎',color:'#9CCC65',pts:6,recyclable:true,
+    bin:{ru:'Коричневый контейнер или компост',en:'Brown bin or compost',kz:'Қоңыр контейнер немесе компост'},
+    accept:{ru:['Очистки овощей и фруктов','Кофейная гуща и чайные пакеты','Яичная скорлупа','Пищевые остатки (хлеб, крупы)','Листья, трава, ветки (небольшие)'],en:['Vegetable and fruit peels','Coffee grounds and tea bags','Eggshells','Food scraps (bread, grains)','Leaves, grass, small branches'],kz:['Көкөніс және жеміс қабықтары','Кофе ұнтағы және шай пакеттері','Жұмыртқа қабықшасы','Тамақ қалдықтары (нан, дәндер)','Жапырақтар, шөп, ұсақ бұтақтар']},
+    reject:{ru:['Мясо, рыба и кости (запах, вредители)','Молочные продукты в домашний компост','Масляная и жирная еда','Больные растения','Фекалии животных'],en:['Meat, fish and bones (odour, pests)','Dairy in home compost','Oily and fatty food','Diseased plants','Animal faeces'],kz:['Ет, балық және сүйектер (иіс, зиянкестер)','Сүт өнімдерін үй компостына','Майлы тамақ','Ауру өсімдіктер','Жануарлардың нәжісі']},
+    tip:{ru:'Собирайте в закрытый контейнер с крышкой. Добавляйте бумажные отходы для баланса влаги. Компостирование снижает объём мусора до 30%.',en:'Collect in a closed container with a lid. Add paper waste to balance moisture. Composting reduces waste volume by up to 30%.',kz:'Қақпақты жабық контейнерге жинаңыз. Ылғалды теңестіру үшін қағаз қалдықтарын қосыңыз. Компосттау қалдық мөлшерін 30%-ға дейін азайтады.'}
+  },
+  ewaste:{
+    name:{ru:'Электроника',en:'E-Waste',kz:'Электроника'},
+    icon:'💻',color:'#EF5350',pts:25,recyclable:true,
+    bin:{ru:'Специальный пункт приёма электроники',en:'Certified e-waste drop-off',kz:'Электронikanы арнайы қабылдау нүктесі'},
+    accept:{ru:['Смартфоны, планшеты, ноутбуки','Батарейки и аккумуляторы','Зарядные устройства и кабели','Телевизоры и мониторы','Бытовая техника'],en:['Smartphones, tablets, laptops','Batteries and accumulators','Chargers and cables','TVs and monitors','Home appliances'],kz:['Смартфондар, планшеттер, ноутбуктер','Батарейкалар мен аккумуляторлар','Зарядтағыштар мен кабельдер','Теледидарлар мен мониторлар','Тұрмыстық техника']},
+    reject:{ru:['Нельзя выбрасывать в обычные контейнеры','Вскрытые аккумуляторы — в специальные пункты','Повреждённые батареи — осторожно'],en:['Never in regular bins','Opened batteries to special hazardous points','Handle damaged batteries with care'],kz:['Кәдімгі контейнерлерге салуға болмайды','Ашылған аккумуляторлар — арнайы нүктелерге','Зақымдалған батарейкалармен абай болыңыз']},
+    tip:{ru:'Электроника содержит токсичные вещества (свинец, ртуть, кадмий). Сдайте в Э-Утиль, FixService или в магазины электроники — многие принимают старую технику.',en:'Electronics contain toxic substances (lead, mercury, cadmium). Take to certified e-waste collectors or electronics stores — many accept old devices.',kz:'Электроника токсикалық заттарды қамтиды (қорғасын, сынап, кадмий). Э-Утиль, FixService немесе электроника дүкендеріне апарыңыз — көпшілігі ескі техниканы қабылдайды.'}
+  },
+  other:{
+    name:{ru:'Другое / Смешанное',en:'Other / Mixed',kz:'Басқа / Аралас'},
+    icon:'🗑️',color:'#9E9E9E',pts:2,recyclable:false,
+    bin:{ru:'Общий мусор',en:'General waste bin',kz:'Аралас қалдықтар контейнері'},
+    accept:{ru:['Неперерабатываемые материалы','Смешанный мусор'],en:['Non-recyclable materials','Mixed waste'],kz:['Қайта өңделмейтін материалдар','Аралас қоқыс']},
+    reject:{ru:['Опасные химикаты','Батарейки'],en:['Hazardous chemicals','Batteries'],kz:['Қауіпті химикаттар','Батарейкалар']},
+    tip:{ru:'Отход не распознан как перерабатываемый. Если сомневаетесь, выбрасывайте в общий мусор.',en:'Waste not recognized as recyclable. If in doubt, throw in general waste.',kz:'Қалдық қайта өңделетін ретінде танылмады. Күмәндансаңыз, жалпы қоқысқа тастаңыз.'}
+  }
+};
+
+// ========== SCANNER ==========
+let activeTab='cam',mediaStream=null,cameraActive=false,base64img='';
+
+function switchTab(tab){
+  activeTab=tab;
+  document.getElementById('tab-cam').classList.toggle('on',tab==='cam');
+  document.getElementById('tab-upl').classList.toggle('on',tab==='upl');
+  document.getElementById('cam-section').style.display=tab==='cam'?'flex':'none';
+  document.getElementById('cam-section').style.flexDirection='column';
+  document.getElementById('cam-section').style.gap='10px';
+  document.getElementById('upl-section').style.display=tab==='upl'?'block':'none';
+  if(tab==='upl'&&cameraActive)stopCamera();
+}
+
+async function toggleCamera(){
+  if(cameraActive){stopCamera();return;}
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
+    mediaStream=stream;
+    cameraActive=true;
+    const v=document.getElementById('cam-video');
+    v.srcObject=stream;v.style.display='block';
+    document.getElementById('cam-placeholder').style.display='none';
+    document.getElementById('cam-frame').style.display='block';
+    document.getElementById('cam-scanline').style.display='block';
+    
+    // Using structured spans to preserve translation integrity
+    document.getElementById('cam-toggle-btn').innerHTML='<span id="cam-btn-icon">⏹</span> <span id="cam-btn-txt">'+t('cam-btn-txt-stop')+'</span>';
+    document.getElementById('cam-toggle-btn').className='cam-btn danger';
+    document.getElementById('cam-toggle-btn').style.cssText='background:rgba(244,67,54,.15);color:#f44336;border:1px solid rgba(244,67,54,.3)';
+    
+    document.getElementById('cam-capture-btn').style.display='flex';
+  }catch(err){
+    showToast(t('err-cam'));
+    console.warn('Camera error:',err.message);
+  }
+}
+
+function stopCamera(){
+  if(mediaStream){mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;}
+  cameraActive=false;
+  const v=document.getElementById('cam-video');
+  v.style.display='none';v.srcObject=null;
+  document.getElementById('cam-placeholder').style.display='flex';
+  document.getElementById('cam-frame').style.display='none';
+  document.getElementById('cam-scanline').style.display='none';
+  document.getElementById('cam-capture-btn').style.display='none';
+  
+  const btn=document.getElementById('cam-toggle-btn');
+  btn.innerHTML='<span id="cam-btn-icon">📷</span> <span id="cam-btn-txt">'+t('cam-btn-txt')+'</span>';
+  btn.className='cam-btn';
+  btn.style.cssText = '';
+}
+
+function captureFromCamera(){
+  const v=document.getElementById('cam-video');
+  if(!v.srcObject)return;
+  const c=document.createElement('canvas');
+  c.width=v.videoWidth;c.height=v.videoHeight;
+  c.getContext('2d').drawImage(v,0,0);
+  const dataURL=c.toDataURL('image/jpeg',0.92);
+  base64img=dataURL.split(',')[1];
+  stopCamera();
+  showImagePreview(dataURL);
+  analyzeWithClaude(base64img);
+}
+
+async function handleUpload(e){
+  const f=e.target.files[0];if(!f)return;
+  if(f.size>10*1024*1024){showToast('Файл слишком большой. Максимум 10 МБ.');return;}
+  const reader=new FileReader();
+  reader.onload=async ev=>{
+    base64img=ev.target.result.split(',')[1];
+    showImagePreview(ev.target.result);
+    await analyzeWithClaude(base64img);
+  };
+  reader.readAsDataURL(f);
+}
+
+function showImagePreview(src){
+  document.getElementById('upload-area').style.display='none';
+  const pa=document.getElementById('prev-area');pa.classList.add('show');
+  document.getElementById('prev-img').src=src;
+  document.getElementById('sline').style.display='block';
+  document.getElementById('rempty').style.display='none';
+  document.getElementById('rcontent').style.display='none';
+  document.getElementById('ai-load').style.display='flex';
+  document.getElementById('rp').classList.add('active');
+}
+
+const LOAD_MSGS={
+  ru:['Отправляю в Claude AI…','Анализирую текстуру…','Определяю материал…','Формирую результат…'],
+  en:['Sending to Claude AI…','Analysing texture…','Identifying material…','Generating result…'],
+  kz:['Claude AI-ге жібереміз…','Фактураны талдаймыз…','Материалды анықтаймыз…','Нәтижені дайындаймыз…']
+};
+
+async function analyzeWithClaude(b64){
+  if(!ANTHROPIC_API_KEY) {
+      showToast(t('err-key'));
+      setTimeout(()=>showFallbackResult('No API Key found in code.'), 1500);
+      return;
+  }
+
+  const msgs=LOAD_MSGS[lang]||LOAD_MSGS.ru;
+  let mi=0;const bar=document.getElementById('prog');const txt=document.getElementById('stxt');
+  let pct=0;
+  const tick=setInterval(()=>{
+    pct=Math.min(pct+1.2,91);bar.style.width=pct+'%';
+    if(pct>mi*23+23&&mi<msgs.length){txt.textContent=msgs[mi++];}
+  },80);
+
+  const prompt = `You are an AI waste classification system.
+
+Task: classify the main object in the image.
+
+Categories (choose ONE only):
+- plastic
+- glass
+- paper
+- metal
+- organic
+- other
+
+STRICT RULES:
+- Focus only on the MAIN object
+- Ignore background and irrelevant objects
+- If multiple objects → choose the dominant one
+- If image is blurry or unclear → lower confidence
+- Do NOT guess if unsure
+
+VALIDATION:
+- If image is too blurry, dark, or has multiple unclear objects:
+  → set confidence below 60
+
+CONFIDENCE:
+- 90–100: very clear object
+- 70–89: fairly clear
+- 50–69: uncertain
+- <50: very unreliable
+
+OUTPUT (JSON ONLY, no text):
+{
+  "type": "",
+  "confidence": 0,
+  "recyclable": true,
+  "bin": "",
+  "reason": ""
+}
+
+FIELDS:
+- type → category
+- confidence → number (0-100)
+- recyclable → true/false
+- bin → short name (e.g. "plastic bin", "glass container")
+- reason → max 10 words (only if confidence < 70, else keep short)`;
+
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'x-api-key': ANTHROPIC_API_KEY,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerously-allow-browser': 'true'
+      },
+      body:JSON.stringify({
+        model:'claude-3-haiku-20240307', 
+        max_tokens:300,
+        messages:[{role:'user',content:[
+          {type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},
+          {type:'text',text:prompt}
+        ]}]
+      })
+    });
+    clearInterval(tick);bar.style.width='100%';
+    if(!res.ok){const errData=await res.json().catch(()=>({}));throw new Error(`HTTP ${res.status}: ${errData.error?.message||'Unknown error'}`);}
+    const data=await res.json();
+    const raw=(data.content||[]).map(c=>c.text||'').join('');
+    let result=null;
+    try{result=JSON.parse(raw.replace(/```json\n?|```/g,'').trim());}
+    catch{const m=raw.match(/\{[\s\S]*?\}/);if(m)try{result=JSON.parse(m[0]);}catch{}}
+    if(!result||!result.type)throw new Error('parse_fail');
+    showResult(result,false);
+  }catch(err){
+    clearInterval(tick);bar.style.width='100%';
+    console.warn('Claude API error:',err.message);
+    showFallbackResult(err.message);
+  }
+}
+
+function getL(obj){return obj[lang]||obj.ru||obj}
+
+function showResult(r,isDemo){
+  document.getElementById('sline').style.display='none';
+  document.getElementById('ai-load').style.display='none';
+  document.getElementById('stxt').textContent=t(isDemo?'res-demo':'res-done');
+  
+  const type=(r.type||'plastic').toLowerCase();
+  const db=WASTE_DB[type]||WASTE_DB.other||WASTE_DB.plastic;
+  const conf=Math.min(100,Math.max(0,parseInt(r.confidence)||65));
+  
+  addPoints(db.pts);
+  const warnLow=conf<55;
+  
+  document.getElementById('rcontent').style.display='block';
+  document.getElementById('rcontent').innerHTML=`
+    <div class="res-hdr">
+      <div class="res-emoji">${db.icon}</div>
+      <div>
+        <div class="res-name" style="color:${db.color}">${getL(db.name)}</div>
+        <div class="res-sub">${t('res-by')} · ${conf}% ${t('res-conf')}${isDemo?' · ⚠ Demo':''}</div>
+      </div>
+    </div>
+    <div class="conf-wrap">
+      <div class="conf-lbl"><span>${t('res-conf')}</span><span>${conf}%</span></div>
+      <div class="conf-track"><div class="conf-fill" id="cbar" style="width:0%;background:${db.color}"></div></div>
+    </div>
+    <div class="chips">
+      <div class="chip"><div class="chip-l">${t('res-bin')}</div><div class="chip-v">${r.bin || getL(db.bin)}</div></div>
+      <div class="chip"><div class="chip-l">${t('res-rec')}</div><div class="chip-v ${r.recyclable ? 'ok' : ''}" style="${!r.recyclable ? 'color:#f44336' : ''}">${r.recyclable ? '✓ '+t('res-yes') : '✗ '+t('res-no')}</div></div>
+      <div class="chip"><div class="chip-l">${t('res-pts-e')}</div><div class="chip-v ok">+${db.pts} pts</div></div>
+      <div class="chip"><div class="chip-l">${t('res-pts-t')}</div><div class="chip-v">${userPts} pts</div></div>
+    </div>
+    <div class="pts-earn">
+      <div class="pts-big">+${db.pts}</div>
+      <div class="pts-inf">
+        <div class="pts-lbl">${t('res-pts-lbl')}</div>
+        <div class="pts-tot">${t('res-pts-tot')} ${userPts} pts · ${userScans} ${t('scansuf')}</div>
+      </div>
+    </div>
+    ${r.reason?`<div class="tip-box"><strong>AI:</strong> ${r.reason}</div>`:''}
+    <div class="tip-box">${getL(db.tip)}</div>
+    ${warnLow?`<div class="ai-note warn-note">⚠️ ${lang==='en'?'Low confidence — verify visually':lang==='kz'?'Төмен сенімділік — визуалды тексеріңіз':'Низкая уверенность — проверьте визуально'}</div>`:''}
+    <div class="ai-note">Claude AI (Anthropic) · ${isDemo?lang==='en'?'Demo mode — API unavailable':'Демо-режим — API недоступен':lang==='en'?'Real-time analysis':'Анализ в реальном времени'}</div>`;
+  setTimeout(()=>{const cb=document.getElementById('cbar');if(cb)cb.style.width=conf+'%';},120);
+}
+
+function showFallbackResult(errMsg){
+  const types=['plastic','glass','paper','metal','organic','ewaste', 'other'];
+  const type=types[userScans%types.length];
+  showToast(t('err-api'));
+  showResult({type,confidence:42,reason:`Demo mode. API error: ${errMsg.slice(0,50)}. Cycling through example categories.`,recyclable:true},true);
+}
+
+function resetScan(){
+  if(cameraActive)stopCamera();
+  document.getElementById('upload-area').style.display='flex';
+  document.getElementById('prev-area').classList.remove('show');
+  document.getElementById('prog').style.width='0%';
+  document.getElementById('stxt').textContent='';
+  document.getElementById('finp').value='';
+  document.getElementById('sline').style.display='none';
+  document.getElementById('ai-load').style.display='none';
+  document.getElementById('rcontent').style.display='none';
+  document.getElementById('rempty').style.display='flex';
+  document.getElementById('rp').classList.remove('active');
+  base64img='';
+}
+
+// Drag & drop
+const ua=document.getElementById('upload-area');
+['dragover','dragenter'].forEach(ev=>ua.addEventListener(ev,e=>{e.preventDefault();ua.classList.add('drag')}));
+['dragleave','dragend'].forEach(ev=>ua.addEventListener(ev,()=>ua.classList.remove('drag')));
+ua.addEventListener('drop',e=>{
+  e.preventDefault();ua.classList.remove('drag');
+  const f=e.dataTransfer.files[0];
+  if(f&&f.type.startsWith('image/')){handleUpload({target:{files:[f]}});}
+  else if(f){showToast(lang==='en'?'Please upload an image file':'Загрузите файл изображения');}
+});
+
+// ========== RECYCLING MAP ==========
+const WASTE_TYPES_MAP=[
+  {id:'plastic',ru:'Пластик',en:'Plastic',kz:'Пластик',color:'#42A5F5'},
+  {id:'glass',ru:'Стекло',en:'Glass',kz:'Шыны',color:'#66BB6A'},
+  {id:'paper',ru:'Бумага',en:'Paper',kz:'Қағаз',color:'#FFA726'},
+  {id:'metal',ru:'Металл',en:'Metal',kz:'Металл',color:'#BDBDBD'},
+  {id:'ewaste',ru:'Электроника',en:'E-Waste',kz:'Электроника',color:'#EF5350'},
+  {id:'organic',ru:'Органика',en:'Organic',kz:'Органика',color:'#9CCC65'},
+];
+
+const CITIES={
+  almaty:{lat:43.238,lng:76.900,zoom:12,ru:'Алматы',en:'Almaty',kz:'Алматы',points:[
+    {name:'Экопункт Алмалы',addr:'ул. Панфилова, 114',lat:43.260,lng:76.932,types:['plastic','glass','paper','metal'],hours:'Пн-Пт 9:00–18:00'},
+    {name:'Greeneco Достык',addr:'пр. Достык, 36',lat:43.245,lng:76.944,types:['plastic','ewaste','metal'],hours:'Ежедневно 10:00–20:00'},
+    {name:'Эко-точка Бостандык',addr:'ул. Клочкова, 66',lat:43.253,lng:76.908,types:['glass','paper','plastic'],hours:'Пн-Сб 8:00–17:00'},
+    {name:'Пункт приёма Медеу',addr:'ул. Горная, 7',lat:43.222,lng:76.955,types:['plastic','metal','paper'],hours:'Пн-Пт 9:00–17:00'},
+    {name:'Переработка Ауэзов',addr:'ул. Саина, 50',lat:43.246,lng:76.882,types:['plastic','glass','paper','metal','organic'],hours:'Ежедневно 9:00–19:00'},
+    {name:'Э-утиль Электроника',addr:'ул. Тимирязева, 40',lat:43.238,lng:76.916,types:['ewaste'],hours:'Пн-Пт 10:00–18:00'},
+    {name:'Стеклоприёмник Алатау',addr:'мкр. Думан, 5',lat:43.262,lng:76.858,types:['glass','plastic'],hours:'Пн-Сб 9:00–17:00'},
+    {name:'РЭО Турксиб',addr:'ул. Майлина, 12',lat:43.271,lng:76.965,types:['plastic','paper','metal','organic'],hours:'Пн-Пт 8:00–16:00'},
+    {name:'Компост-центр Жетысу',addr:'ул. Чайковского, 88',lat:43.267,lng:76.961,types:['organic','paper'],hours:'Пн-Сб 10:00–18:00'},
+    {name:'Greenway Абай',addr:'пр. Абая, 75',lat:43.234,lng:76.922,types:['plastic','glass','metal'],hours:'Ежедневно 9:00–20:00'},
+    {name:'Пункт батареек City',addr:'ул. Розыбакиева, 100',lat:43.258,lng:76.924,types:['ewaste'],hours:'Ежедневно 10:00–22:00'},
+    {name:'Эко-двор Самал',addr:'мкр. Самал-2, 44',lat:43.249,lng:76.942,types:['plastic','glass','paper','metal'],hours:'Пн-Пт 9:00–18:00'},
+  ]},
+  astana:{lat:51.128,lng:71.430,zoom:12,ru:'Астана',en:'Astana',kz:'Астана',points:[
+    {name:'Нур-Переработка Есиль',addr:'пр. Туран, 22',lat:51.133,lng:71.448,types:['plastic','glass','paper'],hours:'Пн-Пт 9:00–18:00'},
+    {name:'ЭкоПункт Сарыарқа',addr:'ул. Бейбитшилик, 18',lat:51.180,lng:71.443,types:['metal','ewaste'],hours:'Пн-Сб 10:00–19:00'},
+    {name:'Астана-Рецикл',addr:'ул. Республики, 9',lat:51.155,lng:71.412,types:['plastic','paper','organic'],hours:'Ежедневно 9:00–20:00'},
+    {name:'Эко-точка Байконыр',addr:'ул. Сыганак, 30',lat:51.148,lng:71.472,types:['glass','metal','plastic'],hours:'Пн-Пт 8:00–17:00'},
+    {name:'Переработка Есиль-2',addr:'ул. Кабанбай батыра, 55',lat:51.139,lng:71.467,types:['ewaste','paper'],hours:'Пн-Сб 9:00–18:00'},
+    {name:'Компост Нур-Алтын',addr:'ул. Достык, 13',lat:51.165,lng:71.425,types:['organic','paper'],hours:'Пн-Пт 8:00–16:00'},
+  ]},
+  shymkent:{lat:42.315,lng:69.590,zoom:12,ru:'Шымкент',en:'Shymkent',kz:'Шымкент',points:[
+    {name:'ЮжРЭО Абай',addr:'пр. Абая, 14',lat:42.326,lng:69.589,types:['plastic','glass','paper'],hours:'Пн-Пт 9:00–17:00'},
+    {name:'Шымкент-Рецикл',addr:'ул. Казыбек би, 22',lat:42.308,lng:69.598,types:['metal','ewaste','plastic'],hours:'Пн-Сб 10:00–18:00'},
+    {name:'ЭкоПункт Аль-Фараби',addr:'пр. Аль-Фараби, 55',lat:42.318,lng:69.574,types:['organic','paper','glass'],hours:'Ежедневно 9:00–19:00'},
+    {name:'ЮжЭко Центр',addr:'ул. Дулати, 30',lat:42.329,lng:69.605,types:['plastic','metal'],hours:'Пн-Пт 8:00–17:00'},
+  ]},
+  karaganda:{lat:49.801,lng:73.099,zoom:12,ru:'Қарағанды',en:'Karaganda',kz:'Қарағанды',points:[
+    {name:'Эко-центр Казыбек',addr:'ул. Ермекова, 27',lat:49.807,lng:73.102,types:['plastic','paper','glass'],hours:'Пн-Пт 9:00–17:00'},
+    {name:'Переработка Степная',addr:'пр. Бухар-Жырау, 40',lat:49.795,lng:73.116,types:['metal','ewaste'],hours:'Пн-Сб 10:00–18:00'},
+    {name:'КарЭко',addr:'ул. Гоголя, 15',lat:49.816,lng:73.088,types:['plastic','organic','paper'],hours:'Ежедневно 8:00–18:00'},
+  ]},
+  aktobe:{lat:50.279,lng:57.208,zoom:12,ru:'Ақтөбе',en:'Aktobe',kz:'Ақтөбе',points:[
+    {name:'АктЭко Переработка',addr:'ул. Маресьева, 12',lat:50.284,lng:57.214,types:['plastic','glass','paper'],hours:'Пн-Пт 9:00–17:00'},
+    {name:'Эко-Актюбинск',addr:'пр. Абулхаир хана, 35',lat:50.271,lng:57.202,types:['metal','ewaste'],hours:'Пн-Сб 10:00–18:00'},
+    {name:'ЗапЭко Пункт',addr:'ул. Братьев Жубановых, 8',lat:50.290,lng:57.222,types:['plastic','organic'],hours:'Ежедневно 9:00–19:00'},
+  ]},
+  pavlodar:{lat:52.285,lng:76.940,zoom:12,ru:'Павлодар',en:'Pavlodar',kz:'Павлодар',points:[
+    {name:'Иртыш-Эко',addr:'ул. Академика Сатпаева, 22',lat:52.290,lng:76.946,types:['plastic','paper','glass'],hours:'Пн-Пт 9:00–17:00'},
+    {name:'ПавЭко Металл',addr:'ул. Камзина, 17',lat:52.278,lng:76.930,types:['metal','ewaste'],hours:'Пн-Сб 10:00–18:00'},
+    {name:'Центр Переработки',addr:'ул. Торайгырова, 44',lat:52.295,lng:76.960,types:['plastic','organic','paper'],hours:'Ежедневно 8:00–20:00'},
+  ]},
+};
+
+let mapInst=null,mapMarkers=[],activeFilters=new Set(WASTE_TYPES_MAP.map(t=>t.id)),mapInitialized=false;
+
+function initMap(){
+  if(mapInitialized)return;
+  mapInitialized=true;
+  const city=CITIES.almaty;
+  mapInst=L.map('rmap',{zoomControl:true,scrollWheelZoom:false}).setView([city.lat,city.lng],city.zoom);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© <a href="https://openstreetmap.org">OpenStreetMap</a>',
+    maxZoom:18,opacity:.9
+  }).addTo(mapInst);
+  renderTypeFilters();
+  loadCityPoints('almaty');
+}
+
+const mapObs=new IntersectionObserver(entries=>{
+  if(entries[0].isIntersecting){initMap();mapObs.disconnect();}
+},{threshold:.1});
+mapObs.observe(document.getElementById('rmap'));
+
+function getTypeLabel(t_obj){return t_obj[lang]||t_obj.ru}
+
+function renderTypeFilters(){
+  const key=document.getElementById('csel').value||'almaty';
+  const city=CITIES[key];
+  const el=document.getElementById('tf-list');
+  if(!el)return;
+  el.innerHTML=WASTE_TYPES_MAP.map(wt=>{
+    const cnt=city.points.filter(p=>p.types.includes(wt.id)).length;
+    return`<div class="tf ${activeFilters.has(wt.id)?'on':''}" onclick="toggleFilter('${wt.id}')">
+      <div class="tf-dot" style="background:${wt.color}"></div>
+      <span>${getTypeLabel(wt)}</span>
+      <span class="tf-cnt">${cnt}</span>
+    </div>`;
+  }).join('');
+}
+
+function toggleFilter(id){
+  if(activeFilters.has(id))activeFilters.delete(id);else activeFilters.add(id);
+  renderTypeFilters();
+  if(mapInst)refreshMarkers(document.getElementById('csel').value||'almaty');
+}
+
+function loadCityPoints(key){
+  if(!mapInst)return;
+  mapMarkers.forEach(m=>mapInst.removeLayer(m));mapMarkers=[];
+  const city=CITIES[key];
+  mapInst.setView([city.lat,city.lng],city.zoom,{animate:true,duration:.6});
+  refreshMarkers(key);
+}
+
+function refreshMarkers(key){
+  if(!mapInst)return;
+  mapMarkers.forEach(m=>mapInst.removeLayer(m));mapMarkers=[];
+  const city=CITIES[key];
+  let visible=0;
+  city.points.forEach(p=>{
+    const vis=p.types.some(t=>activeFilters.has(t));if(!vis)return;
+    visible++;
+    const mainType=p.types.find(t=>activeFilters.has(t))||p.types[0];
+    const wt=WASTE_TYPES_MAP.find(t=>t.id===mainType)||{color:'#00E676'};
+    const icon=L.divIcon({
+      html:`<div style="width:14px;height:14px;background:${wt.color};border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 0 8px ${wt.color}88,0 2px 6px rgba(0,0,0,.5)"></div>`,
+      iconSize:[14,14],iconAnchor:[7,7],className:''
+    });
+    const tags=p.types.filter(t=>activeFilters.has(t)).map(t=>{
+      const w=WASTE_TYPES_MAP.find(x=>x.id===t)||{color:'#aaa',ru:t};
+      return`<span style="background:${w.color}18;color:${w.color};border:1px solid ${w.color}44;font-size:10px;padding:2px 8px;border-radius:20px;font-weight:600">${getTypeLabel(w)}</span>`;
+    }).join('');
+    const popup=`<div style="background:var(--card2);border-radius:10px;padding:13px 14px;font-family:'Syne',sans-serif;min-width:210px;max-width:260px">
+      <div style="font-weight:700;font-size:13px;color:var(--t);margin-bottom:6px">${p.name}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:9px">${tags}</div>
+      <div style="font-size:11px;color:var(--t2);display:flex;align-items:flex-start;gap:6px;margin-bottom:4px"><span>📍</span><span>${p.addr}</span></div>
+      <div style="font-size:11px;color:var(--t2);display:flex;align-items:flex-start;gap:6px"><span>🕐</span><span>${p.hours}</span></div>
+    </div>`;
+    const m=L.marker([p.lat,p.lng],{icon}).addTo(mapInst).bindPopup(popup,{className:'',maxWidth:280,closeButton:true});
+    mapMarkers.push(m);
+  });
+  document.getElementById('ms-pts').textContent=city.points.length;
+  document.getElementById('ms-vis').textContent=visible;
+}
+
+function changeCity(key){
+  loadCityPoints(key);
+  renderTypeFilters();
+  if(!mapInitialized)initMap();
+}
+
+// ========== GUIDE ==========
+function renderGuide(){
+  const grid=document.getElementById('guide-grid');
+  if(!grid)return;
+  grid.innerHTML=Object.entries(WASTE_DB).filter(([id])=>id!=='other').map(([id,db])=>`
+    <div class="guide-card fade" id="gc-${id}">
+      <div class="guide-head" onclick="toggleGuideCard('${id}')">
+        <div class="guide-emoji">${db.icon}</div>
+        <div>
+          <div class="guide-name" style="color:${db.color}">${getL(db.name)}</div>
+          <div class="guide-bin">${getL(db.bin)}</div>
+        </div>
+        <div class="guide-pts" style="margin-left:auto">+${db.pts}</div>
+      </div>
+      <div class="guide-toggle" onclick="toggleGuideCard('${id}')">
+        <span id="gtxt-${id}">${t('guide-more')}</span>
+        <span class="guide-toggle-arrow" id="garr-${id}">▾</span>
+      </div>
+      <div class="guide-body" id="gb-${id}">
+        <div class="guide-divider"></div>
+        <div class="guide-list-title ok">✓ ${t('guide-accept')}</div>
+        <ul class="guide-list ok">${(getL(db.accept)||[]).map(i=>`<li>${i}</li>`).join('')}</ul>
+        <div class="guide-list-title no">✗ ${t('guide-reject')}</div>
+        <ul class="guide-list no">${(getL(db.reject)||[]).map(i=>`<li>${i}</li>`).join('')}</ul>
+        <div class="guide-list-title" style="color:var(--g)">💡 ${t('guide-tip')}</div>
+        <div class="guide-tip">${getL(db.tip)}</div>
+      </div>
+    </div>
+  `).join('');
+  grid.querySelectorAll('.fade').forEach(el=>fadeObs.observe(el));
+}
+
+function toggleGuideCard(id){
+  const body=document.getElementById('gb-'+id);
+  const txt=document.getElementById('gtxt-'+id);
+  const arr=document.getElementById('garr-'+id);
+  const open=body.classList.toggle('open');
+  txt.textContent=open?t('guide-less'):t('guide-more');
+  arr.classList.toggle('open',open);
+}
+
+// ========== INIT ==========
+window.addEventListener('load',()=>{
+  updateThemeUI();
+  applyTranslations();
+  renderGuide();
+  renderTypeFilters();
+  updatePW();
+  // Load saved pts
+  try{
+    const saved=localStorage.getItem('ecosort_pts');
+    if(saved){const d=JSON.parse(saved);userPts=d.pts||0;userScans=d.scans||0;updatePW();}
+  }catch(e){}
+  // Auto-save pts
+  setInterval(()=>{
+    try{localStorage.setItem('ecosort_pts',JSON.stringify({pts:userPts,scans:userScans}));}catch(e){}
+  },5000);
+  // Init tab display
+  switchTab('cam');
+});
+
+// Close mobile menu on outside click
+document.addEventListener('click',e=>{
+  const menu=document.getElementById('mob-menu');
+  const ham=document.getElementById('ham');
+  if(menu.classList.contains('open')&&!menu.contains(e.target)&&!ham.contains(e.target)){
+    toggleMobileMenu();
+  }
+});
+</script>
+</body>
+</html>
